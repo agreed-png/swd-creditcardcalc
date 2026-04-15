@@ -1,23 +1,29 @@
 package edu.wm.cs.cs301.s2026.creditcardcalc.controller;
 
-import edu.wm.cs.cs301.s2026.creditcardcalc.service.SimulationService;
+import java.util.List;
 
-/**
- * Starts simulations and manages configuration submission.
- *
- * Design Patterns:
- * - MVC Controller
- */
+import edu.wm.cs.cs301.s2026.creditcardcalc.model.balance.DailyBalance;
+import edu.wm.cs.cs301.s2026.creditcardcalc.observer.SimulationResultPublisher;
+import edu.wm.cs.cs301.s2026.creditcardcalc.service.SimulationService;
 
 public class SimulationController {
 
     private final SimulationService service;
+    private final SimulationResultPublisher publisher;
 
-    public SimulationController(SimulationService service) {
+    public SimulationController(
+            SimulationService service,
+            SimulationResultPublisher publisher) {
+
         this.service = service;
+        this.publisher = publisher;
     }
 
     public void runSimulation() {
-        service.runSimulation();
+
+        List<DailyBalance> balances =
+                service.runSimulation();
+
+        publisher.publish(balances);
     }
 }

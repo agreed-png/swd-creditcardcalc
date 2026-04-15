@@ -1,17 +1,35 @@
 package edu.wm.cs.cs301.s2026.creditcardcalc.view;
 
-import javax.swing.JPanel;
+import javax.swing.*;
+import java.awt.*;
+import java.util.List;
 
-/**
- * Displays simulation visualizations.
- *
- * Design Patterns:
- * - Observer Subscriber
- */
+import edu.wm.cs.cs301.s2026.creditcardcalc.model.balance.DailyBalance;
+import edu.wm.cs.cs301.s2026.creditcardcalc.observer.SimulationListener;
 
-public class ChartPanelView extends JPanel {
+public class ChartPanelView extends JPanel
+        implements SimulationListener {
 
-    public void updateChart() {
+    private JLabel label;
+
+    public ChartPanelView() {
+
+        setLayout(new BorderLayout());
+
+        label = new JLabel("No simulation yet");
+        label.setHorizontalAlignment(SwingConstants.CENTER);
+
+        add(label, BorderLayout.CENTER);
+    }
+
+    @Override
+    public void onSimulationUpdated(
+            List<DailyBalance> balances) {
+
+        label.setText(
+            "Days simulated: " + balances.size());
+
+        revalidate();
         repaint();
     }
 }

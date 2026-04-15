@@ -1,11 +1,7 @@
 package edu.wm.cs.cs301.s2026.creditcardcalc.view;
 
-import java.awt.BorderLayout;
-
 import javax.swing.JFrame;
-
-import edu.wm.cs.cs301.s2026.creditcardcalc.controller.ApplicationController;
-import edu.wm.cs.cs301.s2026.creditcardcalc.controller.MainController;
+import java.awt.BorderLayout;
 
 /**
  * Primary application window hosting all views.
@@ -13,19 +9,20 @@ import edu.wm.cs.cs301.s2026.creditcardcalc.controller.MainController;
  * Design Patterns:
  * - MVC View
  */
-
 public class MainFrame extends JFrame {
 
-	public MainFrame(MainController mainController, ApplicationController appController) {
+    public MainFrame(
+            ConfigurationPanel configurationPanel,
+            ChartPanelView chartPanel) {
 
-	    setTitle("Credit Card Interest Calculator");
-	    setSize(900,600);
-	    setLocationRelativeTo(null);
-	    setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setTitle("Credit Card Interest Calculator");
+        setSize(900, 600);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
 
-	    setLayout(new BorderLayout());
+        setLayout(new BorderLayout());
 
-	    add(new ConfigurationPanel(mainController, appController),
-	        BorderLayout.NORTH);
-	}
+        add(configurationPanel, BorderLayout.NORTH);
+        add(chartPanel, BorderLayout.CENTER);
+    }
 }

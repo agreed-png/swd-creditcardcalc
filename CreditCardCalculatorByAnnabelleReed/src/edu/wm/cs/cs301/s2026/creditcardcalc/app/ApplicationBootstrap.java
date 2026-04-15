@@ -2,28 +2,13 @@ package edu.wm.cs.cs301.s2026.creditcardcalc.app;
 
 import javax.swing.SwingUtilities;
 
-import edu.wm.cs.cs301.s2026.creditcardcalc.controller.ApplicationController;
-import edu.wm.cs.cs301.s2026.creditcardcalc.controller.MainController;
+import edu.wm.cs.cs301.s2026.creditcardcalc.controller.*;
+import edu.wm.cs.cs301.s2026.creditcardcalc.observer.SimulationResultPublisher;
 import edu.wm.cs.cs301.s2026.creditcardcalc.repository.AccountRepository;
 import edu.wm.cs.cs301.s2026.creditcardcalc.repository.CSVAccountRepository;
-import edu.wm.cs.cs301.s2026.creditcardcalc.service.InterestCalculationService;
-import edu.wm.cs.cs301.s2026.creditcardcalc.service.SimulationService;
-import edu.wm.cs.cs301.s2026.creditcardcalc.service.ValidationService;
-import edu.wm.cs.cs301.s2026.creditcardcalc.view.MainFrame;
-
-/**
- * ApplicationBootstrap is the composition root of the application.
- *
- * Responsibilities:
- * - Initializes application components.
- * - Wires dependencies using constructor injection.
- * - Creates MVC components.
- * - Starts the Swing UI.
- *
- * Design Patterns:
- * - Composition Root
- * - Dependency Injection
- */
+import edu.wm.cs.cs301.s2026.creditcardcalc.service.*;
+import edu.wm.cs.cs301.s2026.creditcardcalc.view.*;
+import edu.wm.cs.cs301.s2026.creditcardcalc.command.*;
 
 public class ApplicationBootstrap {
 
@@ -31,30 +16,48 @@ public class ApplicationBootstrap {
 
         SwingUtilities.invokeLater(() -> {
 
-            AccountRepository repository =
-                    new CSVAccountRepository();
+        	InterestCalculationService interestService =
+        	        new InterestCalculationService();
+        	SimulationResultPublisher publisher =
+        	        new SimulationResultPublisher();
+        	
+            // SERVICES
+        	SimulationService simulationService =
+        	        new SimulationService(interestService);
+            ValidationService validationService = new ValidationService();
+            AccountRepository repository = new CSVAccountRepository();
 
-            ValidationService validationService =
-                    new ValidationService();
-
-            InterestCalculationService interestService =
-                    new InterestCalculationService();
-
-            SimulationService simulationService =
-                    new SimulationService(interestService);
-
+            // APPLICATION FACADE
             ApplicationController appController =
                     new ApplicationController(
                             repository,
                             simulationService,
-                            validationService
-                    );
+                            validationService);
 
+            // MAIN CONTROLLER
             MainController mainController =
                     new MainController(appController);
 
+            // VIEWS
+            ChartPanelView chartPanel = new ChartPanelView();
+
+            // SIMULATION CONTROLLER
+            SimulationController simulationController =
+                    new SimulationController(simulationService, publisher);
+
+            // COMMAND
+            RunSimulationCommand runCommand =
+                    new RunSimulationCommand(simulationController);
+
+            // CONFIG PANEL
+            ConfigurationPanel configurationPanel =
+                    new ConfigurationPanel(
+                            mainController,
+                            runCommand);
+
+            // MAIN FRAME
             MainFrame frame =
-                    new MainFrame(mainController, appController);
+                    new MainFrame(configurationPanel, chartPanel);
 
             frame.setVisible(true);
         });

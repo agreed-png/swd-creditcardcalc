@@ -1,18 +1,18 @@
 package edu.wm.cs.cs301.s2026.creditcardcalc.command;
 
-import edu.wm.cs.cs301.s2026.creditcardcalc.service.SimulationService;
+import edu.wm.cs.cs301.s2026.creditcardcalc.controller.SimulationController;
 
 public class RunSimulationCommand implements Command {
 
-    private final SimulationService service;
+    private final SimulationController controller;
 
     public RunSimulationCommand(
-            SimulationService service) {
-        this.service = service;
+            SimulationController controller) {
+        this.controller = controller;
     }
 
     @Override
     public void execute() {
-        service.runSimulation();
+        controller.runSimulation();
     }
 }
