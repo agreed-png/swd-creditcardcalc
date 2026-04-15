@@ -4,6 +4,7 @@ import javax.swing.JButton;
 import javax.swing.JPanel;
 
 import edu.wm.cs.cs301.s2026.creditcardcalc.command.RunSimulationCommand;
+import edu.wm.cs.cs301.s2026.creditcardcalc.controller.ApplicationController;
 import edu.wm.cs.cs301.s2026.creditcardcalc.controller.MainController;
 
 /**
@@ -15,14 +16,14 @@ import edu.wm.cs.cs301.s2026.creditcardcalc.controller.MainController;
 
 public class ConfigurationPanel extends JPanel {
 
-    public ConfigurationPanel(MainController controller) {
+    public ConfigurationPanel(MainController mainController, ApplicationController appController) {
 
         JButton runButton =
                 new JButton("Run Simulation");
 
         runButton.addActionListener(e ->
-                controller.execute(
-                        new RunSimulationCommand(null)));
+                mainController.execute(
+                        new RunSimulationCommand(appController.getSimulationService())));
 
         add(runButton);
     }

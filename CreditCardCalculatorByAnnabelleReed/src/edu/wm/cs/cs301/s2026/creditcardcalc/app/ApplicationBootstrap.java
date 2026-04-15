@@ -54,7 +54,7 @@ public class ApplicationBootstrap {
                     new MainController(appController);
 
             MainFrame frame =
-                    new MainFrame(mainController);
+                    new MainFrame(mainController, appController);
 
             frame.setVisible(true);
         });

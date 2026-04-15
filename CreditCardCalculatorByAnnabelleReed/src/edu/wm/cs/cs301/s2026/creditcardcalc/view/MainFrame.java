@@ -1,7 +1,10 @@
 package edu.wm.cs.cs301.s2026.creditcardcalc.view;
 
+import java.awt.BorderLayout;
+
 import javax.swing.JFrame;
 
+import edu.wm.cs.cs301.s2026.creditcardcalc.controller.ApplicationController;
 import edu.wm.cs.cs301.s2026.creditcardcalc.controller.MainController;
 
 /**
@@ -13,12 +16,16 @@ import edu.wm.cs.cs301.s2026.creditcardcalc.controller.MainController;
 
 public class MainFrame extends JFrame {
 
-    public MainFrame(MainController controller) {
+	public MainFrame(MainController mainController, ApplicationController appController) {
 
-        setTitle("Credit Card Interest Calculator");
-        setSize(900,600);
-        setDefaultCloseOperation(EXIT_ON_CLOSE);
+	    setTitle("Credit Card Interest Calculator");
+	    setSize(900,600);
+	    setLocationRelativeTo(null);
+	    setDefaultCloseOperation(EXIT_ON_CLOSE);
 
-        add(new ConfigurationPanel(controller));
-    }
+	    setLayout(new BorderLayout());
+
+	    add(new ConfigurationPanel(mainController, appController),
+	        BorderLayout.NORTH);
+	}
 }
