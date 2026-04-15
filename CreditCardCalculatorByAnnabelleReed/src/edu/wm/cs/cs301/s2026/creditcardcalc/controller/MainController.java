@@ -1,22 +1,23 @@
 package edu.wm.cs.cs301.s2026.creditcardcalc.controller;
 
-import edu.wm.cs.cs301.s2026.creditcardcalc.repository.CSVAccountRepository;
-import edu.wm.cs.cs301.s2026.creditcardcalc.service.SimulationService;
+import edu.wm.cs.cs301.s2026.creditcardcalc.command.Command;
+
+/**
+ * Handles main UI actions and command execution.
+ *
+ * Design Patterns:
+ * - MVC Controller
+ */
 
 public class MainController {
 
-    private final CSVAccountRepository repository;
-    private final SimulationService simulationService;
+    private final ApplicationController appController;
 
-    public MainController(
-            CSVAccountRepository repository,
-            SimulationService simulationService) {
-
-        this.repository = repository;
-        this.simulationService = simulationService;
+    public MainController(ApplicationController appController) {
+        this.appController = appController;
     }
 
-    public void loadCSV() {
-        System.out.println("Loading CSV...");
+    public void execute(Command command) {
+        command.execute();
     }
 }

@@ -1,8 +1,15 @@
 package edu.wm.cs.cs301.s2026.creditcardcalc.view;
 
+import javax.swing.JFrame;
+
 import edu.wm.cs.cs301.s2026.creditcardcalc.controller.MainController;
 
-import javax.swing.*;
+/**
+ * Primary application window hosting all views.
+ *
+ * Design Patterns:
+ * - MVC View
+ */
 
 public class MainFrame extends JFrame {
 
@@ -12,11 +19,6 @@ public class MainFrame extends JFrame {
         setSize(900,600);
         setDefaultCloseOperation(EXIT_ON_CLOSE);
 
-        JButton loadButton = new JButton("Load CSV");
-
-        loadButton.addActionListener(
-                e -> controller.loadCSV());
-
-        add(loadButton);
+        add(new ConfigurationPanel(controller));
     }
 }

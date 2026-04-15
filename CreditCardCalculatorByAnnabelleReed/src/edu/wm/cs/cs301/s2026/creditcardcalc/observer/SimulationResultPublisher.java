@@ -1,9 +1,16 @@
 package edu.wm.cs.cs301.s2026.creditcardcalc.observer;
 
-import edu.wm.cs.cs301.s2026.creditcardcalc.model.balance.DailyBalance;
-
 import java.util.ArrayList;
 import java.util.List;
+
+import edu.wm.cs.cs301.s2026.creditcardcalc.model.balance.DailyBalance;
+
+/**
+ * Publishes simulation results to observers.
+ *
+ * Design Patterns:
+ * - Observer (Subject)
+ */
 
 public class SimulationResultPublisher {
 
@@ -14,7 +21,9 @@ public class SimulationResultPublisher {
         listeners.add(l);
     }
 
-    public void publish(List<DailyBalance> result) {
-        listeners.forEach(l -> l.onSimulationComplete(result));
+    public void publish(List<DailyBalance> balances) {
+
+        for(SimulationListener l : listeners)
+            l.onSimulationUpdated(balances);
     }
 }
