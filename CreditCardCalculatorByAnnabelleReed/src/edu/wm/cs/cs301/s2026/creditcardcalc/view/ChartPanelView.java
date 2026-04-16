@@ -25,6 +25,8 @@ public class ChartPanelView extends JPanel
     @Override
     public void onSimulationUpdated(
             List<DailyBalance> balances) {
+    	
+    	System.out.print("simulation update");
 
         label.setText(
             "Days simulated: " + balances.size());

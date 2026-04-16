@@ -15,19 +15,13 @@ import java.time.LocalDate;
  */
 
 public final class Transaction {
-
-    public enum Type {
-        PURCHASE,
-        PAYMENT
-    }
-
     private final LocalDate date;
     private final BigDecimal amount;
-    private final Type type;
+    private final String type;
 
     public Transaction(LocalDate date,
                        BigDecimal amount,
-                       Type type) {
+                       String type) {
         this.date = date;
         this.amount = amount;
         this.type = type;
@@ -35,5 +29,5 @@ public final class Transaction {
 
     public LocalDate getDate() { return date; }
     public BigDecimal getAmount() { return amount; }
-    public Type getType() { return type; }
+    public String getType() { return type; }
 }

@@ -1,17 +1,18 @@
 package edu.wm.cs.cs301.s2026.creditcardcalc.strategy.payment;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 public class FixedPaymentStrategy implements PaymentStrategy {
 
-    private final BigDecimal amount;
+    private final BigDecimal payment;
 
-    public FixedPaymentStrategy() {
-        this.amount = BigDecimal.valueOf(100);
+    public FixedPaymentStrategy(BigDecimal payment) {
+        this.payment = payment;
     }
 
     @Override
     public BigDecimal calculatePayment(BigDecimal balance) {
-        return amount.min(balance);
+        return payment;
     }
 }

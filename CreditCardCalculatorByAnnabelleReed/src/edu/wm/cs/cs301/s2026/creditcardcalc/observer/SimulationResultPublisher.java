@@ -13,6 +13,7 @@ import edu.wm.cs.cs301.s2026.creditcardcalc.model.balance.DailyBalance;
  */
 
 public class SimulationResultPublisher {
+	
 
     private final List<SimulationListener> listeners =
             new ArrayList<>();
@@ -22,6 +23,8 @@ public class SimulationResultPublisher {
     }
 
     public void publish(List<DailyBalance> balances) {
+    	
+    	System.out.print("publish");
 
         for(SimulationListener l : listeners)
             l.onSimulationUpdated(balances);

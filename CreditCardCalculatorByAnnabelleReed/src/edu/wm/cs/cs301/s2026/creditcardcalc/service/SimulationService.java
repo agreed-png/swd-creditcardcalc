@@ -23,32 +23,12 @@ public class SimulationService {
 
     private final InterestCalculationService interestService;
 
-    public SimulationService(
-            InterestCalculationService interestService) {
+    public SimulationService(InterestCalculationService interestService) {
         this.interestService = interestService;
     }
 
     public List<DailyBalance> runSimulation() {
 
-        List<DailyBalance> balances = new ArrayList<>();
-
-        double balance = 1000;
-        double rate = 0.02;
-        double payment = 50;
-
-        int day = 0;
-
-        while(balance > 0 && day < 365) {
-
-            balance += balance * rate / 30;
-            balance -= payment;
-
-            balances.add(
-                new DailyBalance(LocalDate.of(2026, 1, day), BigDecimal.valueOf(balance), BigDecimal.valueOf(rate)));
-
-            day++;
-        }
-
-        return balances;
+        return interestService.calculate();
     }
 }

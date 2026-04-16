@@ -12,4 +12,6 @@ import edu.wm.cs.cs301.s2026.creditcardcalc.model.account.Account;
 public interface AccountRepository {
 
     Account load(String source);
+    
+    Account getAccount();
 }

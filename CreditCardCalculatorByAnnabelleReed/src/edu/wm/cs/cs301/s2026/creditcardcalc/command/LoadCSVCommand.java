@@ -14,4 +14,5 @@ public class LoadCSVCommand implements Command {
     public void execute() {
         repository.load("transactions.csv");
     }
+    
 }

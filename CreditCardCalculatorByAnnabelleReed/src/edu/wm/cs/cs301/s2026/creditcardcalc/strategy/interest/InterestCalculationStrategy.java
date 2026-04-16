@@ -11,7 +11,5 @@ import java.math.BigDecimal;
 
 public interface InterestCalculationStrategy {
 
-    BigDecimal computeDailyInterest(
-            BigDecimal balance,
-            BigDecimal apr);
+    BigDecimal calculateInterest(BigDecimal balance);
 }
