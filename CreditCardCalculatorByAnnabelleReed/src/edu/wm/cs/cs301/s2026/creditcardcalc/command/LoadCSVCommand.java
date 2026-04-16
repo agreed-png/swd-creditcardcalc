@@ -12,7 +12,7 @@ public class LoadCSVCommand implements Command {
 
     @Override
     public void execute() {
-        repository.load("transactions.csv");
+        repository.load("data/transactions.csv");
     }
     
 }
