@@ -1,26 +1,103 @@
 package edu.wm.cs.cs301.s2026.creditcardcalc.model.statement;
 
-import java.util.ArrayList;
-import java.util.List;
-
+import edu.wm.cs.cs301.s2026.creditcardcalc.model.account.AccountConfiguration;
 import edu.wm.cs.cs301.s2026.creditcardcalc.model.balance.DailyBalance;
 
-/**
- * Constructs billing cycles from daily balances.
- *
- * Responsibilities:
- * - Groups balances into statement periods.
- * - Calculates statement summaries.
- *
- * Design Patterns:
- * - Domain Service
- */
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 
+/**
+ * Constructs billing cycles by grouping a timeline of {@link DailyBalance} objects
+ * into discrete {@link StatementCycle} periods.
+ *
+ * <p>Responsibilities:
+ * <ul>
+ *   <li>Groups daily balances into statement-cycle-length windows.</li>
+ *   <li>Calculates per-cycle summary figures (total interest, minimum payment).</li>
+ * </ul>
+ *
+ * <p>Design Pattern: Domain Service
+ */
 public class StatementCycleManager {
 
-    public List<StatementCycle> build(
-            List<DailyBalance> balances) {
+    private final AccountConfiguration config;
 
-        return new ArrayList<>();
+    /**
+     * Constructs a StatementCycleManager for the given account configuration.
+     *
+     * @param config account parameters controlling cycle length and minimum-payment rules
+     */
+    public StatementCycleManager(AccountConfiguration config) {
+        this.config = Objects.requireNonNull(config, "config must not be null");
+    }
+
+    /**
+     * Partitions a flat list of daily balances into a sequence of
+     * {@link StatementCycle} objects, one per billing period.
+     *
+     * @param dailyBalances chronological list of all daily balance records
+     * @return list of statement cycles in chronological order
+     */
+    public List<StatementCycle> buildCycles(List<DailyBalance> dailyBalances) {
+        Objects.requireNonNull(dailyBalances, "dailyBalances must not be null");
+        List<StatementCycle> cycles = new ArrayList<>();
+        if (dailyBalances.isEmpty()) return cycles;
+
+        int cycleDays = config.getBillingCycleDays();
+        int i = 0;
+
+        while (i < dailyBalances.size()) {
+            int end = Math.min(i + cycleDays, dailyBalances.size());
+            List<DailyBalance> window = dailyBalances.subList(i, end);
+
+            LocalDate cycleStart = window.get(0).getDate();
+            LocalDate cycleEnd   = window.get(window.size() - 1).getDate();
+
+            BigDecimal totalInterest = window.stream()
+                    .map(DailyBalance::getInterestAccrued)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            BigDecimal statementBalance = window.get(window.size() - 1).getClosingBalance();
+            BigDecimal minPayment       = calculateMinimumPayment(statementBalance);
+
+            cycles.add(new StatementCycle(
+                    cycleStart, cycleEnd,
+                    new ArrayList<>(window),
+                    statementBalance,
+                    totalInterest,
+                    minPayment
+            ));
+
+            i += cycleDays;
+        }
+
+        return cycles;
+    }
+
+    /**
+     * Computes the minimum payment for a given statement balance.
+     *
+     * <p>Formula: {@code max( balance × percent, floor )}
+     *
+     * @param statementBalance the closing balance for the statement
+     * @return the minimum payment amount
+     */
+    private BigDecimal calculateMinimumPayment(BigDecimal statementBalance) {
+        if (statementBalance.compareTo(BigDecimal.ZERO) <= 0) return BigDecimal.ZERO;
+
+        BigDecimal percentPayment = statementBalance
+                .multiply(config.getMinimumPaymentPercent())
+                .setScale(2, RoundingMode.HALF_UP);
+
+        BigDecimal floor = config.getMinimumPaymentFloor();
+
+        // If balance is less than floor, the balance itself is due
+        if (statementBalance.compareTo(floor) <= 0) return statementBalance;
+
+        return percentPayment.max(floor);
     }
 }
