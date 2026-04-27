@@ -134,7 +134,8 @@ public class SimulationController implements SimulationListener {
                                      InterestStrategyType interestType,
                                      LocalDate startDate,
                                      LocalDate endDate,
-                                     java.awt.Component parentComponent) {
+                                     java.awt.Component parentComponent,
+                                     Runnable onComplete) {
         if (!stateContext.canCompare()) {
             showError(parentComponent, "Cannot compare strategies in the current state.");
             return;
@@ -143,6 +144,11 @@ public class SimulationController implements SimulationListener {
         try {
             List<PaymentStrategy> strategies = new ArrayList<>();
             for (PaymentStrategyType type : paymentTypes) {
+                // Bug 2 fix: FIXED_AMOUNT requires a user-supplied dollar amount,
+                // so it cannot be included in a general "compare all" run where
+                // no amount has been chosen. Skip it here; users can run it
+                // individually via the Run Simulation button with a fixed amount set.
+                if (type == PaymentStrategyType.FIXED_AMOUNT) continue;
                 strategies.add(strategyFactory.createPaymentStrategy(type, null));
             }
 
@@ -165,8 +171,12 @@ public class SimulationController implements SimulationListener {
                     return null;
                 }
                 @Override protected void done() {
-                    try { get(); }
-                    catch (Exception e) {
+                    try {
+                        get();
+                        // Deliver all accumulated datasets to the chart view now
+                        // that every strategy has finished running.
+                        if (onComplete != null) onComplete.run();
+                    } catch (Exception e) {
                         showError(parentComponent, "Comparison error: " + e.getMessage());
                         stateContext.transitionToConfigured();
                     }

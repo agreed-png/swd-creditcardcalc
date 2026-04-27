@@ -150,7 +150,8 @@ public class ApplicationBootstrap {
                     InterestStrategyType.DAILY_COMPOUNDING,
                     configPanel.getBillingCycleStartDate(),
                     configPanel.getEndDate(),
-                    mainFrame);
+                    mainFrame,
+                    chartController::flushPendingDatasets);  // Bug 1 fix: deliver datasets to chart
         });
 
         new javax.swing.Timer(500,
