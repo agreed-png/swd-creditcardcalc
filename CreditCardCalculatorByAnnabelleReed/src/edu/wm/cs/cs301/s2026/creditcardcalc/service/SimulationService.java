@@ -1,8 +1,8 @@
 package edu.wm.cs.cs301.s2026.creditcardcalc.service;
 
-import edu.wm.cs.cs301.s2026.creditcardcalc.model.simulation.*;
 import edu.wm.cs.cs301.s2026.creditcardcalc.model.account.Account;
 import edu.wm.cs.cs301.s2026.creditcardcalc.model.balance.DailyBalance;
+import edu.wm.cs.cs301.s2026.creditcardcalc.model.simulation.SimulationConfiguration;
 import edu.wm.cs.cs301.s2026.creditcardcalc.model.simulation.SimulationResult;
 import edu.wm.cs.cs301.s2026.creditcardcalc.model.statement.StatementCycle;
 import edu.wm.cs.cs301.s2026.creditcardcalc.model.statement.StatementCycleManager;
@@ -21,13 +21,11 @@ import java.util.Objects;
  * <ul>
  *   <li>Runs one or more payment strategies against a loaded account.</li>
  *   <li>Builds statement cycles from the daily balance timeline.</li>
- *   <li>Applies payments at the end of each cycle and re-simulates forward.</li>
+ *   <li>Applies payments at the end of each billing cycle.</li>
  *   <li>Publishes each {@link SimulationResult} to registered observers.</li>
  * </ul>
  *
- * <p>Design Pattern: Facade — hides the complexity of wiring
- * {@link InterestCalculationService}, {@link StatementCycleManager},
- * and {@link SimulationResultPublisher} together.
+ * <p>Design Pattern: Facade
  */
 public class SimulationService {
 
@@ -35,24 +33,16 @@ public class SimulationService {
 
     private final SimulationResultPublisher publisher;
 
-    /**
-     * @param publisher the observer hub that views listen on; must not be null
-     */
     public SimulationService(SimulationResultPublisher publisher) {
         this.publisher = Objects.requireNonNull(publisher, "publisher must not be null");
     }
 
     /**
-     * Runs a simulation for each payment strategy contained in the configuration,
+     * Runs a simulation for each payment strategy in the configuration,
      * publishing one {@link SimulationResult} per strategy.
      *
-     * <p>Each simulation starts from the account's earliest transaction and
-     * iterates billing cycles until the balance is zero or {@code MAX_CYCLES}
-     * is reached.
-     *
-     * @param account       the account whose transaction history drives the simulation
-     * @param configuration built via
-     *                      {@link edu.wm.cs.cs301.s2026.creditcardcalc.builder.SimulationConfigurationBuilder}
+     * @param account       the account whose transactions drive the simulation
+     * @param configuration the validated simulation parameters
      */
     public void runSimulation(Account account, SimulationConfiguration configuration) {
         Objects.requireNonNull(account,       "account must not be null");
@@ -85,7 +75,7 @@ public class SimulationService {
             PaymentStrategy paymentStrategy,
             SimulationConfiguration configuration) {
 
-        // Phase 1: compute full daily balance timeline using actual transactions
+        // Phase 1: compute full daily balance timeline
         List<DailyBalance> dailyBalances = calculator.calculate(
                 account,
                 configuration.getStartDate(),
@@ -94,26 +84,52 @@ public class SimulationService {
         // Phase 2: slice into billing cycles
         List<StatementCycle> cycles = cycleManager.buildCycles(dailyBalances);
 
-        // Phase 3: apply the payment strategy at the end of each cycle and
-        //          accumulate summary totals
-        BigDecimal totalInterest  = BigDecimal.ZERO;
-        BigDecimal totalPayments  = BigDecimal.ZERO;
-        int        monthsToPayoff = cycles.size();
-        List<StatementCycle> paid = new ArrayList<>();
+        // Phase 3: walk cycles, apply payments, track totals
+        // KEY FIX: we track the running balance after payment so each cycle
+        // starts from the correct post-payment balance, not the full pre-payment balance.
+        BigDecimal totalInterest   = BigDecimal.ZERO;
+        BigDecimal totalPayments   = BigDecimal.ZERO;
+        int        monthsToPayoff  = cycles.size();
+        List<StatementCycle> paid  = new ArrayList<>();
+
+        // This tracks the balance carried forward after each payment.
+        // It starts at zero and accumulates — the daily balance timeline
+        // already has purchases and interest baked in, so we just need to
+        // track the payment reductions cycle by cycle.
+        BigDecimal carryForwardReduction = BigDecimal.ZERO;
 
         for (int i = 0; i < cycles.size() && i < MAX_CYCLES; i++) {
             StatementCycle cycle = cycles.get(i);
+
+            // Effective statement balance = what the timeline shows minus prior payments
+            BigDecimal effectiveBalance = cycle.getStatementBalance()
+                    .subtract(carryForwardReduction)
+                    .max(BigDecimal.ZERO);
+
             totalInterest = totalInterest.add(cycle.getTotalInterest());
 
+            // Build a temporary cycle with the effective balance for payment calculation
+            StatementCycle effectiveCycle = new StatementCycle(
+                    cycle.getCycleStart(),
+                    cycle.getCycleEnd(),
+                    cycle.getDailyBalances(),
+                    effectiveBalance,
+                    cycle.getTotalInterest(),
+                    cycle.getMinimumPaymentDue()
+            );
+
             BigDecimal payment = paymentStrategy.calculatePayment(
-                    cycle, account.getConfiguration());
-            totalPayments = totalPayments.add(payment);
+                    effectiveCycle, account.getConfiguration());
 
-            paid.add(cycle);
+            // Cap payment at effective balance — can't pay more than you owe
+            payment = payment.min(effectiveBalance);
+            totalPayments        = totalPayments.add(payment);
+            carryForwardReduction = carryForwardReduction.add(payment);
 
-            // If balance after payment is zero or negative, payoff has occurred
-            BigDecimal remaining = cycle.getStatementBalance().subtract(payment);
-            if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+            paid.add(effectiveCycle);
+
+            // Check if fully paid off
+            if (effectiveBalance.subtract(payment).compareTo(BigDecimal.ZERO) <= 0) {
                 monthsToPayoff = i + 1;
                 break;
             }

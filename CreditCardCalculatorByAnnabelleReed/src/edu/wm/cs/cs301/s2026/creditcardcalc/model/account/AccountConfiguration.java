@@ -46,9 +46,9 @@ public class AccountConfiguration {
         this.annualPercentageRate  = annualPercentageRate;
         this.billingCycleDays      = billingCycleDays > 0 ? billingCycleDays : 30;
         this.minimumPaymentPercent = minimumPaymentPercent != null
-                ? minimumPaymentPercent : new BigDecimal("0.02");
+                ? minimumPaymentPercent : new BigDecimal("0.035");
         this.minimumPaymentFloor   = minimumPaymentFloor != null
-                ? minimumPaymentFloor : new BigDecimal("25.00");
+                ? minimumPaymentFloor : new BigDecimal("30.00");
         this.creditLimit           = creditLimit != null ? creditLimit : new BigDecimal("5000.00");
     }
 
@@ -68,7 +68,7 @@ public class AccountConfiguration {
     /** @return the number of days in each billing cycle */
     public int getBillingCycleDays()             { return billingCycleDays; }
 
-    /** @return minimum payment percentage (e.g., 0.02 = 2%) */
+    /** @return minimum payment percentage (e.g., 0.035 = 3.5%) */
     public BigDecimal getMinimumPaymentPercent() { return minimumPaymentPercent; }
 
     /** @return the floor dollar amount for minimum payments */

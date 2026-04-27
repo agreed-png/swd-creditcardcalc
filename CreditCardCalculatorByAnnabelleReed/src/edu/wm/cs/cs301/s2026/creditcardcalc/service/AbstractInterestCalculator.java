@@ -8,26 +8,29 @@ import edu.wm.cs.cs301.s2026.creditcardcalc.model.transaction.Transaction;
 import edu.wm.cs.cs301.s2026.creditcardcalc.strategy.interest.InterestCalculationStrategy;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 
 /**
- * Template defining the invariant workflow for computing daily balances
- * across a date range.
+ * Template defining the invariant workflow for computing daily balances.
  *
- * <p>The algorithm skeleton is:
+ * <p>This implementation matches the assignment's spreadsheet model exactly:
+ * interest is compounded for the NUMBER OF DAYS between transaction events,
+ * not charged on every individual calendar day. This produces the same
+ * results as the Challenge 1 spreadsheet in the assignment.
+ *
+ * <p>Algorithm for each gap between events:
  * <ol>
- *   <li>Apply transactions for the current day ({@link #applyTransactions})</li>
- *   <li>Compute the new running balance ({@link #computeBalance})</li>
- *   <li>Apply interest to that balance ({@link #applyInterest})</li>
- *   <li>Record the completed daily result ({@link #recordDailyResult})</li>
+ *   <li>Compute interest accrued over the gap using compound interest formula</li>
+ *   <li>Apply transactions that occur on the event date</li>
+ *   <li>Record a DailyBalance for each calendar day in the gap</li>
  * </ol>
- *
- * <p>Concrete subclasses may override individual steps to alter behavior
- * (e.g., to apply a grace period before charging interest).
  *
  * <p>Design Pattern: Template Method
  */
@@ -35,15 +38,15 @@ public abstract class AbstractInterestCalculator {
 
     protected final InterestCalculationStrategy interestStrategy;
 
-    /**
-     * @param interestStrategy the algorithm used to compute per-day interest
-     */
     protected AbstractInterestCalculator(InterestCalculationStrategy interestStrategy) {
         this.interestStrategy = interestStrategy;
     }
 
     /**
      * Runs the full calculation over {@code [startDate, endDate]}.
+     *
+     * <p>Interest is compounded gap-by-gap between transaction dates,
+     * matching the Synchrony Bank daily compounding model from the assignment.
      *
      * @param account   the account whose transactions drive the balance
      * @param startDate first date of the simulation range (inclusive)
@@ -53,43 +56,79 @@ public abstract class AbstractInterestCalculator {
     public final List<DailyBalance> calculate(Account account,
                                                LocalDate startDate,
                                                LocalDate endDate) {
-        // Build a day-indexed lookup of transactions
         Map<LocalDate, List<Transaction>> byDate = indexTransactionsByDate(account);
+        AccountConfiguration config = account.getConfiguration();
+
+        // Collect all event dates (transaction dates) within the range,
+        // plus the start and end dates as boundaries
+        TreeSet<LocalDate> eventDates = new TreeSet<>();
+        eventDates.add(startDate);
+        eventDates.add(endDate);
+        for (LocalDate date : byDate.keySet()) {
+            if (!date.isBefore(startDate) && !date.isAfter(endDate)) {
+                eventDates.add(date);
+            }
+        }
 
         List<DailyBalance> results = new ArrayList<>();
-        BigDecimal runningBalance  = BigDecimal.ZERO;
+        BigDecimal runningBalance = BigDecimal.ZERO;
 
-        for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
-            BigDecimal opening = runningBalance;
+        LocalDate[] dates = eventDates.toArray(new LocalDate[0]);
 
-            // Step 1 – apply transactions
-            List<Transaction> todaysTransactions = byDate.getOrDefault(date, List.of());
-            BigDecimal afterTransactions = applyTransactions(runningBalance, todaysTransactions);
+        for (int i = 0; i < dates.length; i++) {
+            LocalDate eventDate = dates[i];
 
-            // Step 2 – compute balance
-            BigDecimal balance = computeBalance(afterTransactions);
+            // Calculate the gap from this event to the next event (or end of range)
+            LocalDate nextEvent = (i + 1 < dates.length) ? dates[i + 1] : endDate.plusDays(1);
+            long gapDays = ChronoUnit.DAYS.between(eventDate, nextEvent);
 
-            // Step 3 – apply interest
-            BigDecimal interest = applyInterest(balance, account.getConfiguration());
-            BigDecimal closing  = balance.add(interest);
+            // Step 1: Apply transactions on this event date FIRST (before interest)
+            List<Transaction> todaysTx = byDate.getOrDefault(eventDate, List.of());
+            BigDecimal balanceAfterTx = applyTransactions(runningBalance, todaysTx);
 
-            // Step 4 – record result
-            DailyBalance daily = recordDailyResult(date, opening, closing, interest, BigDecimal.ZERO);
-            results.add(daily);
+            // Step 2: Compute compound interest for the gap period on the post-transaction balance
+            // Formula: interest = balance * ((1 + dailyRate)^days - 1)
+            BigDecimal interestForGap = computeCompoundInterest(
+                    balanceAfterTx, config, (int) gapDays);
 
-            runningBalance = closing;
+            // Step 3: Fill in a DailyBalance record for every calendar day in the gap
+            BigDecimal dailyInterest = gapDays > 0
+                    ? interestForGap.divide(BigDecimal.valueOf(gapDays), 6, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO;
+
+            for (long d = 0; d < gapDays; d++) {
+                LocalDate day = eventDate.plusDays(d);
+                BigDecimal openingForDay = balanceAfterTx.add(
+                        dailyInterest.multiply(BigDecimal.valueOf(d)));
+                BigDecimal closingForDay = openingForDay.add(dailyInterest);
+
+                // Only record transaction amounts on the actual event date (d == 0)
+                BigDecimal txAmount = (d == 0)
+                        ? todaysTx.stream()
+                                   .map(t -> t.isDebit() ? t.getAmount() : t.getAmount().negate())
+                                   .reduce(BigDecimal.ZERO, BigDecimal::add)
+                        : BigDecimal.ZERO;
+
+                results.add(recordDailyResult(day,
+                        d == 0 ? runningBalance : openingForDay,
+                        closingForDay,
+                        dailyInterest,
+                        BigDecimal.ZERO));
+            }
+
+            // Move running balance forward: post-transaction balance + all gap interest
+            runningBalance = balanceAfterTx.add(interestForGap);
         }
+
         return results;
     }
 
-    // ─── Template steps (overridable) ───────────────────────────────────────
+    // ─── Template steps (overridable) ─────────────────────────────────────────
 
     /**
-     * Step 1: Apply all transactions that occurred on the current day.
-     *
-     * @param currentBalance balance before today's transactions
-     * @param transactions   transactions posted today (may be empty)
-     * @return balance after applying today's purchases and payments
+     * Applies all transactions on the current event date.
+     * Purchases increase the balance; payments decrease it.
+     * Balance cannot go below zero.
      */
     protected BigDecimal applyTransactions(BigDecimal currentBalance,
                                            List<Transaction> transactions) {
@@ -98,42 +137,28 @@ public abstract class AbstractInterestCalculator {
             if (t.isDebit())  result = result.add(t.getAmount());
             if (t.isCredit()) result = result.subtract(t.getAmount());
         }
-        return result.max(BigDecimal.ZERO); // balance cannot go negative
+        return result.max(BigDecimal.ZERO);
     }
 
     /**
-     * Step 2: Compute or adjust the working balance before interest.
-     * Default implementation is a pass-through; subclasses may apply grace periods.
-     *
-     * @param balance the post-transaction balance
-     * @return the balance to use for interest calculation
+     * Computes compound interest for a given number of days.
+     * Formula: {@code balance * ((1 + dailyRate)^days - 1)}
+     * This matches the Synchrony Bank agreement and the assignment spreadsheet.
      */
-    protected BigDecimal computeBalance(BigDecimal balance) {
-        return balance;
+    protected BigDecimal computeCompoundInterest(BigDecimal balance,
+                                                  AccountConfiguration config,
+                                                  int days) {
+        if (balance.compareTo(BigDecimal.ZERO) <= 0 || days <= 0) return BigDecimal.ZERO;
+
+        double dailyRate   = config.getDailyPeriodicRate().doubleValue();
+        double compounded  = Math.pow(1 + dailyRate, days) - 1;
+        return balance.multiply(BigDecimal.valueOf(compounded))
+                      .setScale(6, RoundingMode.HALF_UP);
     }
 
     /**
-     * Step 3: Apply the interest strategy to compute today's interest charge.
-     *
-     * @param balance       the balance on which interest accrues
-     * @param configuration account configuration containing the APR
-     * @return interest amount accrued today
-     */
-    protected BigDecimal applyInterest(BigDecimal balance,
-                                       AccountConfiguration configuration) {
-        return interestStrategy.calculateDailyInterest(balance, configuration);
-    }
-
-    /**
-     * Step 4: Create and return the DailyBalance record for this day.
-     * Subclasses may augment the record (e.g., attaching statement-cycle data).
-     *
-     * @param date            the calendar date
-     * @param openingBalance  balance before any processing
-     * @param closingBalance  balance after interest
-     * @param interestAccrued interest charged today
-     * @param paymentApplied  payment applied today
-     * @return the completed DailyBalance record
+     * Records a single day's result. Subclasses may override to attach
+     * additional metadata.
      */
     protected DailyBalance recordDailyResult(LocalDate date,
                                               BigDecimal openingBalance,
@@ -144,7 +169,7 @@ public abstract class AbstractInterestCalculator {
                 interestAccrued, paymentApplied);
     }
 
-    // ─── Helper ─────────────────────────────────────────────────────────────
+    // ─── Helper ───────────────────────────────────────────────────────────────
 
     private Map<LocalDate, List<Transaction>> indexTransactionsByDate(Account account) {
         Map<LocalDate, List<Transaction>> map = new HashMap<>();

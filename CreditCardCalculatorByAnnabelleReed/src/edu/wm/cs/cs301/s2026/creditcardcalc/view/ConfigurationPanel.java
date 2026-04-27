@@ -12,26 +12,32 @@ import java.time.format.DateTimeParseException;
 /**
  * Swing panel that collects all user-configurable simulation parameters.
  *
- * <p>Per the Product Requirements Document, the user inputs:
+ * <p>Per the Use Case Description, the user inputs:
  * <ul>
  *   <li>APR</li>
+ *   <li>Billing cycle start date</li>
+ *   <li>Due date (day of month)</li>
+ *   <li>Grace period in days (optional)</li>
+ *   <li>Minimum payment rule (percentage of balance)</li>
+ *   <li>Starting balance (optional)</li>
  *   <li>Payment strategy selection</li>
  *   <li>Fixed amount (when Fixed strategy is selected)</li>
- *   <li>Simulation date range</li>
  * </ul>
- *
- * <p>Minimum payment rules are defined by the Synchrony bank agreement and
- * are hardcoded internally — they are not exposed to the user.
- * Interest calculation always uses daily compounding per the agreement.
  *
  * <p>Design Pattern: MVC View
  */
 public class ConfigurationPanel extends JPanel {
 
-    // ─── Input fields ─────────────────────────────────────────────────────────
-    private final JTextField aprField         = new JTextField("0.35", 8);
+    // ─── Account Configuration fields ─────────────────────────────────────────
+    private final JTextField aprField              = new JTextField("0.35", 8);
+    private final JTextField billingStartDateField = new JTextField("2025-01-01", 10);
+    private final JTextField dueDayField           = new JTextField("20", 5);
+    private final JTextField gracePeriodField      = new JTextField("25", 5);
+    private final JTextField minPaymentPctField    = new JTextField("0.035", 5);
+    private final JTextField startingBalanceField  = new JTextField("", 8);
+
+    // ─── Simulation Parameter fields ──────────────────────────────────────────
     private final JTextField fixedAmountField = new JTextField("", 8);
-    private final JTextField startDateField   = new JTextField("2025-01-01", 10);
     private final JTextField endDateField     = new JTextField("2029-01-01", 10);
 
     private final JComboBox<PaymentStrategyType> paymentStrategyBox =
@@ -51,7 +57,6 @@ public class ConfigurationPanel extends JPanel {
         add(buildSimulationSection(), BorderLayout.CENTER);
         add(buildButtonPanel(),       BorderLayout.SOUTH);
 
-        // Show/hide fixed amount field based on selected payment strategy
         paymentStrategyBox.addActionListener(e -> updateFixedAmountVisibility());
         updateFixedAmountVisibility();
     }
@@ -59,7 +64,7 @@ public class ConfigurationPanel extends JPanel {
     // ─── Typed getters for controller use ─────────────────────────────────────
 
     /**
-     * @return the APR entered by the user as a decimal (e.g., 0.35 for 35%)
+     * @return the APR as a decimal (e.g., 0.35 for 35%)
      * @throws NumberFormatException if the field is not a valid decimal
      */
     public BigDecimal getApr() {
@@ -67,8 +72,57 @@ public class ConfigurationPanel extends JPanel {
     }
 
     /**
-     * @return fixed monthly payment amount (only relevant for FIXED_AMOUNT strategy)
+     * @return the billing cycle start date
+     * @throws DateTimeParseException if not in yyyy-MM-dd format
+     */
+    public LocalDate getBillingCycleStartDate() {
+        return LocalDate.parse(billingStartDateField.getText().trim());
+    }
+
+    /**
+     * @return the due date day-of-month (e.g., 20 means the 20th of each month)
+     * @throws NumberFormatException if the field is not a valid integer
+     */
+    public int getDueDayOfMonth() {
+        return Integer.parseInt(dueDayField.getText().trim());
+    }
+
+    /**
+     * @return the grace period in days; 0 if the field is left blank
+     */
+    public int getGracePeriodDays() {
+        String text = gracePeriodField.getText().trim();
+        if (text.isEmpty()) return 0;
+        return Integer.parseInt(text);
+    }
+
+    /**
+     * @return minimum payment as a decimal fraction (e.g., 0.02 for 2%)
      * @throws NumberFormatException if the field is not a valid decimal
+     */
+    public BigDecimal getMinimumPaymentPercent() {
+        return new BigDecimal(minPaymentPctField.getText().trim());
+    }
+
+    /**
+     * @return the optional starting balance; BigDecimal.ZERO if left blank
+     */
+    public BigDecimal getStartingBalance() {
+        String text = startingBalanceField.getText().trim();
+        if (text.isEmpty()) return BigDecimal.ZERO;
+        return new BigDecimal(text);
+    }
+
+    /**
+     * @return simulation end date
+     * @throws DateTimeParseException if not in yyyy-MM-dd format
+     */
+    public LocalDate getEndDate() {
+        return LocalDate.parse(endDateField.getText().trim());
+    }
+
+    /**
+     * @return fixed monthly payment amount (only relevant for FIXED_AMOUNT strategy)
      */
     public BigDecimal getFixedAmount() {
         String text = fixedAmountField.getText().trim();
@@ -76,44 +130,27 @@ public class ConfigurationPanel extends JPanel {
         return new BigDecimal(text);
     }
 
-    /**
-     * @return simulation start date
-     * @throws DateTimeParseException if the field is not in yyyy-MM-dd format
-     */
-    public LocalDate getStartDate() {
-        return LocalDate.parse(startDateField.getText().trim());
-    }
-
-    /**
-     * @return simulation end date
-     * @throws DateTimeParseException if the field is not in yyyy-MM-dd format
-     */
-    public LocalDate getEndDate() {
-        return LocalDate.parse(endDateField.getText().trim());
-    }
-
     /** @return the payment strategy type currently selected in the dropdown */
     public PaymentStrategyType getSelectedPaymentStrategy() {
         return (PaymentStrategyType) paymentStrategyBox.getSelectedItem();
     }
 
-    /** @return the Run Simulation button (for attaching action listeners) */
+    /** @return the Run Simulation button */
     public JButton getRunButton()     { return runButton; }
 
     /** @return the Compare All Strategies button */
     public JButton getCompareButton() { return compareButton; }
 
-    // ─── Enable / disable based on application state ──────────────────────────
+    // ─── Enable / disable ─────────────────────────────────────────────────────
 
-    /**
-     * Enables or disables all interactive controls.
-     *
-     * @param enabled true to enable input; false to freeze the panel
-     */
     public void setInputEnabled(boolean enabled) {
         aprField.setEnabled(enabled);
+        billingStartDateField.setEnabled(enabled);
+        dueDayField.setEnabled(enabled);
+        gracePeriodField.setEnabled(enabled);
+        minPaymentPctField.setEnabled(enabled);
+        startingBalanceField.setEnabled(enabled);
         fixedAmountField.setEnabled(enabled && getSelectedPaymentStrategy() == PaymentStrategyType.FIXED_AMOUNT);
-        startDateField.setEnabled(enabled);
         endDateField.setEnabled(enabled);
         paymentStrategyBox.setEnabled(enabled);
         runButton.setEnabled(enabled);
@@ -129,6 +166,21 @@ public class ConfigurationPanel extends JPanel {
         panel.add(new JLabel("APR (e.g. 0.35 = 35%):"));
         panel.add(aprField);
 
+        panel.add(new JLabel("Billing cycle start date (yyyy-MM-dd):"));
+        panel.add(billingStartDateField);
+
+        panel.add(new JLabel("Due date (day of month, e.g. 20):"));
+        panel.add(dueDayField);
+
+        panel.add(new JLabel("Grace period (days, optional):"));
+        panel.add(gracePeriodField);
+
+        panel.add(new JLabel("Min. payment % (e.g. 0.035 = 3.5%):"));
+        panel.add(minPaymentPctField);
+
+        panel.add(new JLabel("Starting balance (optional, $):"));
+        panel.add(startingBalanceField);
+
         return panel;
     }
 
@@ -141,9 +193,6 @@ public class ConfigurationPanel extends JPanel {
 
         panel.add(new JLabel("Fixed amount ($):"));
         panel.add(fixedAmountField);
-
-        panel.add(new JLabel("Start date (yyyy-MM-dd):"));
-        panel.add(startDateField);
 
         panel.add(new JLabel("End date (yyyy-MM-dd):"));
         panel.add(endDateField);
