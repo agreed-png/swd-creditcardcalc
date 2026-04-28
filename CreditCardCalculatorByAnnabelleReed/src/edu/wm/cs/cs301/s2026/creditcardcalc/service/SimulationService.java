@@ -137,10 +137,75 @@ public class SimulationService {
 
         return new SimulationResult(
                 paymentStrategy.getDisplayName(),
-                dailyBalances,
+                buildAdjustedDailyBalances(dailyBalances, paid),
                 paid,
                 totalInterest,
                 totalPayments,
                 monthsToPayoff);
+    }
+
+    /**
+     * Builds a daily balance list that reflects post-payment balances so each
+     * strategy's chart line diverges correctly.
+     *
+     * <p>The raw {@code dailyBalances} timeline has no payments baked in —
+     * it is the same for every strategy. We use the effective statement balance
+     * from each paid cycle to scale the closing balance of each day within that
+     * cycle, producing a strategy-specific daily balance curve.
+     *
+     * @param rawDailyBalances the unmodified interest-only timeline
+     * @param paidCycles       statement cycles with post-payment effective balances
+     * @return adjusted daily balances reflecting this strategy's payments
+     */
+    private List<DailyBalance> buildAdjustedDailyBalances(
+            List<DailyBalance> rawDailyBalances,
+            List<StatementCycle> paidCycles) {
+
+        if (paidCycles.isEmpty()) return rawDailyBalances;
+
+        List<DailyBalance> adjusted = new ArrayList<>(rawDailyBalances.size());
+        int dayIndex = 0;
+
+        for (StatementCycle cycle : paidCycles) {
+            // The effective balance at cycle end (after payment deduction)
+            BigDecimal cycleEndBalance = cycle.getStatementBalance();
+            int cycleDayCount = cycle.getDailyBalances().size();
+
+            // Scale each day in this cycle proportionally to the effective end balance
+            BigDecimal rawCycleEnd = cycle.getDailyBalances().isEmpty()
+                    ? BigDecimal.ONE
+                    : cycle.getDailyBalances().get(cycle.getDailyBalances().size() - 1)
+                            .getClosingBalance();
+
+            for (int d = 0; d < cycleDayCount && dayIndex < rawDailyBalances.size(); d++, dayIndex++) {
+                DailyBalance raw = rawDailyBalances.get(dayIndex);
+                BigDecimal adjustedClosing;
+                if (rawCycleEnd.compareTo(BigDecimal.ZERO) <= 0) {
+                    adjustedClosing = BigDecimal.ZERO;
+                } else {
+                    // Scale: adjustedClosing = raw.closing * (effectiveCycleEnd / rawCycleEnd)
+                    adjustedClosing = raw.getClosingBalance()
+                            .multiply(cycleEndBalance)
+                            .divide(rawCycleEnd, 2, java.math.RoundingMode.HALF_UP)
+                            .max(BigDecimal.ZERO);
+                }
+                adjusted.add(new edu.wm.cs.cs301.s2026.creditcardcalc.model.balance.DailyBalance(
+                        raw.getDate(),
+                        raw.getOpeningBalance(),
+                        adjustedClosing,
+                        raw.getInterestAccrued(),
+                        raw.getPaymentApplied()));
+            }
+        }
+
+        // If simulation ended before the full date range (paid off early), pad with zeros
+        while (dayIndex < rawDailyBalances.size()) {
+            DailyBalance raw = rawDailyBalances.get(dayIndex++);
+            adjusted.add(new edu.wm.cs.cs301.s2026.creditcardcalc.model.balance.DailyBalance(
+                    raw.getDate(), BigDecimal.ZERO, BigDecimal.ZERO,
+                    BigDecimal.ZERO, BigDecimal.ZERO));
+        }
+
+        return adjusted;
     }
 }
