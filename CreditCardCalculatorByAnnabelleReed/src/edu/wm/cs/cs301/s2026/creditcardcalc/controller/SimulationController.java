@@ -73,6 +73,50 @@ public class SimulationController implements SimulationListener {
      * @param endDate         simulation end date
      * @param parentComponent Swing parent for error dialogs
      */
+    /**
+     * Runs the Historical View — replays the CSV transactions exactly as they
+     * occurred, including real payment rows. No what-if strategy is applied.
+     * This corresponds to step 7–8 in the Use Case.
+     */
+    public void onViewHistorical(LocalDate startDate,
+                                  LocalDate endDate,
+                                  InterestStrategyType interestType,
+                                  java.awt.Component parentComponent) {
+        if (!stateContext.canRunSimulation()) {
+            showError(parentComponent, "Please load a CSV file first.");
+            return;
+        }
+        try {
+            SimulationConfiguration config = new SimulationConfigurationBuilder()
+                    .startDate(startDate)
+                    .endDate(endDate)
+                    // NoPaymentStrategy is a safe placeholder — Phase 3 payments are
+                    // irrelevant in historical mode because CSV payments drive the balance.
+                    .addPaymentStrategy(new edu.wm.cs.cs301.s2026.creditcardcalc.strategy.payment.NoPaymentStrategy())
+                    .interestStrategy(strategyFactory.createInterestStrategy(interestType))
+                    .compareMode(false)
+                    .historicalMode(true)   // Historical: include CSV payment rows
+                    .build();
+
+            stateContext.transitionToSimulationRunning();
+            RunSimulationCommand cmd = new RunSimulationCommand(currentAccount, config, simulationService);
+
+            new javax.swing.SwingWorker<Void, Void>() {
+                @Override protected Void doInBackground() throws Exception { cmd.execute(); return null; }
+                @Override protected void done() {
+                    try { get(); }
+                    catch (Exception e) {
+                        showError(parentComponent, "Historical view error: " + e.getMessage());
+                        stateContext.transitionToConfigured();
+                    }
+                }
+            }.execute();
+
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            showError(parentComponent, "Configuration error: " + e.getMessage());
+        }
+    }
+
     public void onRunSimulation(PaymentStrategyType paymentType,
                                  InterestStrategyType interestType,
                                  BigDecimal fixedAmount,
@@ -93,6 +137,7 @@ public class SimulationController implements SimulationListener {
                     .interestStrategy(
                             strategyFactory.createInterestStrategy(interestType))
                     .compareMode(false)
+                    .historicalMode(false)   // What-if: CSV payments ignored, strategy drives payments
                     .build();
 
             stateContext.transitionToSimulationRunning();

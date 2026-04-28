@@ -91,6 +91,32 @@ public class ApplicationBootstrap {
         mainFrame.addOpenCsvListener(e -> mainController.onLoadCSV(mainFrame));
         mainFrame.addExitListener(e -> System.exit(0));
 
+        // View Historical button — replays the CSV exactly as-is
+        configPanel.getHistoricalButton().addActionListener(e -> {
+            if (!stateContext.canRunSimulation()) {
+                JOptionPane.showMessageDialog(mainFrame,
+                        "Please load a CSV file first.",
+                        "No Data", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            try {
+                AccountConfiguration cfg = buildConfigFromPanel(configPanel);
+                Account account = mainController.getCurrentAccount();
+                if (account != null) account.setConfiguration(cfg);
+            } catch (NumberFormatException | java.time.format.DateTimeParseException ex) {
+                JOptionPane.showMessageDialog(mainFrame,
+                        "Invalid input: " + ex.getMessage(),
+                        "Input Error", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+            chartController.setCompareMode(false);
+            simulationController.onViewHistorical(
+                    configPanel.getBillingCycleStartDate(),
+                    configPanel.getEndDate(),
+                    InterestStrategyType.DAILY_COMPOUNDING,
+                    mainFrame);
+        });
+
         // Run Simulation button
         configPanel.getRunButton().addActionListener(e -> {
             if (!stateContext.canRunSimulation()) {

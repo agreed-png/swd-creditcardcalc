@@ -34,6 +34,7 @@ public class SimulationConfigurationBuilder {
     private final List<PaymentStrategy> paymentStrategies = new ArrayList<>();
     private InterestCalculationStrategy interestStrategy;
     private boolean compareMode = false;
+    private boolean historicalMode = false;
 
     /** Sets the first day of the simulation range. */
     public SimulationConfigurationBuilder startDate(LocalDate startDate) {
@@ -73,6 +74,16 @@ public class SimulationConfigurationBuilder {
     }
 
     /**
+     * When true, CSV payment transactions are replayed as-is (Historical View).
+     * When false, CSV payments are ignored and the PaymentStrategy drives payments
+     * (What-if Simulator). Defaults to false.
+     */
+    public SimulationConfigurationBuilder historicalMode(boolean historicalMode) {
+        this.historicalMode = historicalMode;
+        return this;
+    }
+
+    /**
      * Validates and assembles the {@link SimulationConfiguration}.
      *
      * @return a fully validated configuration object
@@ -89,6 +100,7 @@ public class SimulationConfigurationBuilder {
             throw new IllegalStateException("at least one payment strategy is required");
 
         return new SimulationConfiguration(
-                startDate, endDate, paymentStrategies, interestStrategy, compareMode);
+                startDate, endDate, paymentStrategies, interestStrategy,
+                compareMode, historicalMode);
     }
 }

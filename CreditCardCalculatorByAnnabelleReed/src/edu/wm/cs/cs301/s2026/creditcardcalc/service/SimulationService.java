@@ -49,7 +49,8 @@ public class SimulationService {
         Objects.requireNonNull(configuration, "configuration must not be null");
 
         InterestCalculationService calculator =
-                new InterestCalculationService(configuration.getInterestStrategy());
+                new InterestCalculationService(configuration.getInterestStrategy(),
+                                               configuration.isHistoricalMode());
 
         StatementCycleManager cycleManager =
                 new StatementCycleManager(account.getConfiguration());

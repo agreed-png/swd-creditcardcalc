@@ -19,6 +19,7 @@ public final class SimulationConfiguration {
     private final List<PaymentStrategy> paymentStrategies;
     private final InterestCalculationStrategy interestStrategy;
     private final boolean compareMode;
+    private final boolean historicalMode;
 
     /**
      * Package-private constructor — use {@link SimulationConfigurationBuilder} to create.
@@ -27,12 +28,14 @@ public final class SimulationConfiguration {
                               LocalDate endDate,
                               List<PaymentStrategy> paymentStrategies,
                               InterestCalculationStrategy interestStrategy,
-                              boolean compareMode) {
+                              boolean compareMode,
+                              boolean historicalMode) {
         this.startDate         = startDate;
         this.endDate           = endDate;
         this.paymentStrategies = List.copyOf(paymentStrategies);
         this.interestStrategy  = interestStrategy;
         this.compareMode       = compareMode;
+        this.historicalMode    = historicalMode;
     }
 
     /** @return the first day of the simulation date range */
@@ -47,11 +50,16 @@ public final class SimulationConfiguration {
     /** @return the interest calculation algorithm to use */
     public InterestCalculationStrategy getInterestStrategy() { return interestStrategy; }
 
-    /**
-     * When true, {@link edu.wm.cs.cs301.s2026.creditcardcalc.service.SimulationService}
-     * runs all strategies and the chart controller renders them on a single graph.
-     *
-     * @return true if compare mode is enabled
-     */
+    /** @return true if compare mode is enabled */
     public boolean isCompareMode()                        { return compareMode; }
+
+    /**
+     * When true, CSV payment transactions are included in the daily balance
+     * timeline (Historical View — replay what actually happened).
+     * When false, CSV payments are ignored and the chosen PaymentStrategy
+     * is the sole source of payments (What-if Simulator).
+     *
+     * @return true if running in historical replay mode
+     */
+    public boolean isHistoricalMode()                     { return historicalMode; }
 }

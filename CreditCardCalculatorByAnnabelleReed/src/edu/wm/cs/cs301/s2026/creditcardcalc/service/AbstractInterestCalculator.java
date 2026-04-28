@@ -38,8 +38,17 @@ public abstract class AbstractInterestCalculator {
 
     protected final InterestCalculationStrategy interestStrategy;
 
-    protected AbstractInterestCalculator(InterestCalculationStrategy interestStrategy) {
-        this.interestStrategy = interestStrategy;
+    /**
+     * When true, CSV PAYMENT transactions are included in the daily balance timeline
+     * (Historical View). When false they are skipped — the PaymentStrategy in Phase 3
+     * is the sole source of payments (What-if Simulator).
+     */
+    protected final boolean includeHistoricalPayments;
+
+    protected AbstractInterestCalculator(InterestCalculationStrategy interestStrategy,
+                                          boolean includeHistoricalPayments) {
+        this.interestStrategy          = interestStrategy;
+        this.includeHistoricalPayments = includeHistoricalPayments;
     }
 
     /**
@@ -126,14 +135,22 @@ public abstract class AbstractInterestCalculator {
     // ─── Template steps (overridable) ─────────────────────────────────────────
 
     /**
-     * Applies all transactions on the current event date.
-     * Purchases increase the balance; payments decrease it.
-     * Balance cannot go below zero.
+     * Applies transactions on the current event date to the running balance.
+     *
+     * <p>In Historical mode ({@code includeHistoricalPayments = true}), all
+     * transaction types — including PAYMENT rows from the CSV — are applied,
+     * faithfully replaying what actually happened.
+     *
+     * <p>In What-if mode ({@code includeHistoricalPayments = false}), PAYMENT
+     * rows are skipped entirely. The chosen PaymentStrategy in Phase 3 of
+     * {@link SimulationService} is the sole source of payments, so the simulation
+     * can model "what if Carl had paid differently?"
      */
     protected BigDecimal applyTransactions(BigDecimal currentBalance,
                                            List<Transaction> transactions) {
         BigDecimal result = currentBalance;
         for (Transaction t : transactions) {
+            if (!includeHistoricalPayments && t.getType() == Transaction.Type.PAYMENT) continue;
             if (t.isDebit())  result = result.add(t.getAmount());
             if (t.isCredit()) result = result.subtract(t.getAmount());
         }

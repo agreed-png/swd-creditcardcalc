@@ -24,11 +24,14 @@ import java.util.Objects;
 public class InterestCalculationService extends AbstractInterestCalculator {
 
     /**
-     * @param interestStrategy the algorithm used to compute per-day interest
+     * @param interestStrategy          the algorithm used to compute per-day interest
+     * @param includeHistoricalPayments true for Historical View; false for What-if Simulator
      */
-    public InterestCalculationService(InterestCalculationStrategy interestStrategy) {
+    public InterestCalculationService(InterestCalculationStrategy interestStrategy,
+                                       boolean includeHistoricalPayments) {
         super(Objects.requireNonNull(interestStrategy,
-                "interestStrategy must not be null"));
+                "interestStrategy must not be null"),
+              includeHistoricalPayments);
     }
 
     /**

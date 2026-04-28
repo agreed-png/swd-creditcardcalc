@@ -43,8 +43,9 @@ public class ConfigurationPanel extends JPanel {
     private final JComboBox<PaymentStrategyType> paymentStrategyBox =
             new JComboBox<>(PaymentStrategyType.values());
 
-    private final JButton runButton     = new JButton("Run Simulation");
-    private final JButton compareButton = new JButton("Compare All Strategies");
+    private final JButton runButton        = new JButton("Run Simulation");
+    private final JButton compareButton    = new JButton("Compare All Strategies");
+    private final JButton historicalButton = new JButton("View Historical");
 
     /**
      * Builds the configuration panel with labelled input rows and action buttons.
@@ -136,10 +137,13 @@ public class ConfigurationPanel extends JPanel {
     }
 
     /** @return the Run Simulation button */
-    public JButton getRunButton()     { return runButton; }
+    public JButton getRunButton()        { return runButton; }
 
     /** @return the Compare All Strategies button */
-    public JButton getCompareButton() { return compareButton; }
+    public JButton getCompareButton()    { return compareButton; }
+
+    /** @return the View Historical button */
+    public JButton getHistoricalButton() { return historicalButton; }
 
     // ─── Enable / disable ─────────────────────────────────────────────────────
 
@@ -202,6 +206,7 @@ public class ConfigurationPanel extends JPanel {
 
     private JPanel buildButtonPanel() {
         JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        panel.add(historicalButton);
         panel.add(compareButton);
         panel.add(runButton);
         return panel;
