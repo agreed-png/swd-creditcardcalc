@@ -55,6 +55,20 @@ public class Account {
         transactions.add(transaction);
     }
 
+    public void replaceInjectedBalance(java.time.LocalDate date, java.math.BigDecimal amount) {
+        if (amount != null && amount.compareTo(java.math.BigDecimal.ZERO) > 0) {
+            // User explicitly provided a balance — remove all Balance rows (CSV and previously
+            // injected) so the user's value is the sole source of truth.
+            transactions.removeIf(t -> t.getCategory().equalsIgnoreCase("Balance")
+                                    || "Opening balance".equals(t.getDescription()));
+            transactions.add(new Transaction(
+                    date, "Balance", amount, Transaction.Type.PURCHASE, "Opening balance"));
+        } else {
+            // Field is blank — remove any previously injected balance and leave the CSV alone.
+            transactions.removeIf(t -> "Opening balance".equals(t.getDescription()));
+        }
+    }
+    
     /**
      * Returns a {@link TransactionIterator} that traverses all transactions
      * in chronological order.

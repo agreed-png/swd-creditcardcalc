@@ -300,21 +300,8 @@ public class ApplicationBootstrap {
      * @param panel   the configuration panel
      */
     private static void injectStartingBalance(Account account, ConfigurationPanel panel) {
-        BigDecimal startingBalance = panel.getStartingBalance();
-        if (startingBalance.compareTo(BigDecimal.ZERO) <= 0) return;
-
-        boolean alreadyHasBalance = account.getTransactions().stream()
-                .anyMatch(t -> t.getCategory().equalsIgnoreCase("Balance"));
-
-        if (!alreadyHasBalance) {
-            LocalDate startDate = panel.getBillingCycleStartDate();
-            account.addTransaction(new Transaction(
-                    startDate,
-                    "Balance",
-                    startingBalance,
-                    Transaction.Type.PURCHASE,
-                    "Opening balance"
-            ));
-        }
+        account.replaceInjectedBalance(
+                panel.getBillingCycleStartDate(),
+                panel.getStartingBalance());
     }
 }
