@@ -45,7 +45,7 @@ public class CompareStrategiesCommand implements Command {
 
         if (strategiesToCompare.isEmpty()) {
             throw new IllegalArgumentException(
-                    "At least two strategies required for comparison");
+                    "At least one strategies required for comparison");
         }
     }
 

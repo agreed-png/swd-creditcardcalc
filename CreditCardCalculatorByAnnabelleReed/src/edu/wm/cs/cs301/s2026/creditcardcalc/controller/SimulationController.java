@@ -64,16 +64,6 @@ public class SimulationController implements SimulationListener {
     // ─── Public action handlers ───────────────────────────────────────────────
 
     /**
-     * Runs a single simulation for the given strategy type.
-     *
-     * @param paymentType     the payment strategy selected by the user
-     * @param interestType    the interest algorithm selected by the user
-     * @param fixedAmount     required when paymentType == FIXED_AMOUNT; null otherwise
-     * @param startDate       simulation start date
-     * @param endDate         simulation end date
-     * @param parentComponent Swing parent for error dialogs
-     */
-    /**
      * Runs the Historical View — replays the CSV transactions exactly as they
      * occurred, including real payment rows. No what-if strategy is applied.
      * This corresponds to step 7–8 in the Use Case.
@@ -117,6 +107,16 @@ public class SimulationController implements SimulationListener {
         }
     }
 
+    /**
+     * Runs a single simulation for the given strategy type.
+     *
+     * @param paymentType     the payment strategy selected by the user
+     * @param interestType    the interest algorithm selected by the user
+     * @param fixedAmount     required when paymentType == FIXED_AMOUNT; null otherwise
+     * @param startDate       simulation start date
+     * @param endDate         simulation end date
+     * @param parentComponent Swing parent for error dialogs
+     */
     public void onRunSimulation(PaymentStrategyType paymentType,
                                  InterestStrategyType interestType,
                                  BigDecimal fixedAmount,
