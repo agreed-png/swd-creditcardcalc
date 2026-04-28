@@ -45,7 +45,7 @@ public class ConfigurationPanel extends JPanel {
 
     private final JButton runButton        = new JButton("Run Simulation");
     private final JButton compareButton    = new JButton("Compare All Strategies");
-    private final JButton historicalButton = new JButton("View Historical");
+    private final JButton historicalButton = new JButton("Confirm & Proceed");
 
     /**
      * Builds the configuration panel with labelled input rows and action buttons.
