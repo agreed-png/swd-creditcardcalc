@@ -159,6 +159,7 @@ public class ConfigurationPanel extends JPanel {
         paymentStrategyBox.setEnabled(enabled);
         runButton.setEnabled(enabled);
         compareButton.setEnabled(enabled);
+        historicalButton.setEnabled(enabled);
     }
 
     // ─── Layout helpers ───────────────────────────────────────────────────────
