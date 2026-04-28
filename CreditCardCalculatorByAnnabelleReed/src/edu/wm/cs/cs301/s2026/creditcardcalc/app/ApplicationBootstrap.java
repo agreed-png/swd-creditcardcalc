@@ -288,7 +288,7 @@ public class ApplicationBootstrap {
             sb.append(String.format("  Starting balance:     $%,.2f%n", startBal));
         sb.append(String.format("  Simulation end date:  %s%n%n", panel.getEndDate()));
 
-        sb.append("Click OK to compute historical results (Step 7).");
+        sb.append("Click OK to compute historical results.");
         return sb.toString();
     }
 
