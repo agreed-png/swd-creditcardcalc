@@ -47,35 +47,56 @@ public class StatementCycleManager {
         List<StatementCycle> cycles = new ArrayList<>();
         if (dailyBalances.isEmpty()) return cycles;
 
-        int cycleDays = config.getBillingCycleDays();
-        int i = 0;
+        int dueDayOfMonth = config.getDueDayOfMonth();
+        LocalDate firstDate = dailyBalances.get(0).getDate();
 
-        while (i < dailyBalances.size()) {
-            int end = Math.min(i + cycleDays, dailyBalances.size());
-            List<DailyBalance> window = dailyBalances.subList(i, end);
+        LocalDate cycleEnd = firstDueDateOnOrAfter(firstDate, dueDayOfMonth);
 
-            LocalDate cycleStart = window.get(0).getDate();
-            LocalDate cycleEnd   = window.get(window.size() - 1).getDate();
+        int dayIndex = 0;
+        while (dayIndex < dailyBalances.size()) {
+            List<DailyBalance> window = new ArrayList<>();
 
-            BigDecimal totalInterest = window.stream()
-                    .map(DailyBalance::getInterestAccrued)
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            while (dayIndex < dailyBalances.size()
+                    && !dailyBalances.get(dayIndex).getDate().isAfter(cycleEnd)) {
+                window.add(dailyBalances.get(dayIndex));
+                dayIndex++;
+            }
 
-            BigDecimal statementBalance = window.get(window.size() - 1).getClosingBalance();
-            BigDecimal minPayment       = calculateMinimumPayment(statementBalance);
+            if (!window.isEmpty()) {
+                LocalDate cycleStart  = window.get(0).getDate();
+                LocalDate actualEnd   = window.get(window.size() - 1).getDate();
 
-            cycles.add(new StatementCycle(
-                    cycleStart, cycleEnd,
-                    new ArrayList<>(window),
-                    statementBalance,
-                    totalInterest,
-                    minPayment
-            ));
+                BigDecimal totalInterest = window.stream()
+                        .map(DailyBalance::getInterestAccrued)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-            i += cycleDays;
+                BigDecimal statementBalance = window.get(window.size() - 1).getClosingBalance();
+                BigDecimal minPayment       = calculateMinimumPayment(statementBalance);
+
+                cycles.add(new StatementCycle(
+                        cycleStart, actualEnd, window,
+                        statementBalance, totalInterest, minPayment));
+            }
+
+            cycleEnd = cycleEnd.plusMonths(1);
+            int maxDay = cycleEnd.lengthOfMonth();
+            if (dueDayOfMonth > maxDay) {
+                cycleEnd = cycleEnd.withDayOfMonth(maxDay);
+            }
         }
 
         return cycles;
+    }
+
+    private LocalDate firstDueDateOnOrAfter(LocalDate date, int dueDayOfMonth) {
+        int effectiveDay = Math.min(dueDayOfMonth, date.lengthOfMonth());
+        LocalDate candidate = date.withDayOfMonth(effectiveDay);
+        if (candidate.isBefore(date)) {
+            candidate = candidate.plusMonths(1);
+            candidate = candidate.withDayOfMonth(
+                    Math.min(dueDayOfMonth, candidate.lengthOfMonth()));
+        }
+        return candidate;
     }
 
     /**
