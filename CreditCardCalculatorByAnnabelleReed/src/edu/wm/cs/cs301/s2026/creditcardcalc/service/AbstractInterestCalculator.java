@@ -81,13 +81,17 @@ public abstract class AbstractInterestCalculator {
 
         List<DailyBalance> results = new ArrayList<>();
         BigDecimal runningBalance = BigDecimal.ZERO;
+        int gracePeriodDays = config.getGracePeriodDays();
+
+        // When balance hits $0 (paid in full), no interest accrues for
+        // the next gracePeriodDays days.
+        LocalDate suppressInterestUntil = null;
 
         LocalDate[] dates = eventDates.toArray(new LocalDate[0]);
 
         for (int i = 0; i < dates.length; i++) {
             LocalDate eventDate = dates[i];
 
-            // Calculate the gap from this event to the next event (or end of range)
             LocalDate nextEvent = (i + 1 < dates.length) ? dates[i + 1] : endDate.plusDays(1);
             long gapDays = ChronoUnit.DAYS.between(eventDate, nextEvent);
 
@@ -95,12 +99,19 @@ public abstract class AbstractInterestCalculator {
             List<Transaction> todaysTx = byDate.getOrDefault(eventDate, List.of());
             BigDecimal balanceAfterTx = applyTransactions(runningBalance, todaysTx);
 
-            // Step 2: Compute compound interest for the gap period on the post-transaction balance
-            // Formula: interest = balance * ((1 + dailyRate)^days - 1)
-            BigDecimal interestForGap = computeCompoundInterest(
-                    balanceAfterTx, config, (int) gapDays);
+            // If the balance just hit $0, start a grace period from today
+            if (balanceAfterTx.compareTo(BigDecimal.ZERO) == 0 && gracePeriodDays > 0) {
+                suppressInterestUntil = eventDate.plusDays(gracePeriodDays);
+            }
 
-            // Step 3: Fill in a DailyBalance record for every calendar day in the gap
+            // Step 2: Compute interest — zero if still within the grace period
+            boolean inGracePeriod = suppressInterestUntil != null
+                    && !eventDate.isAfter(suppressInterestUntil);
+            BigDecimal interestForGap = inGracePeriod
+                    ? BigDecimal.ZERO
+                    : computeCompoundInterest(balanceAfterTx, config, (int) gapDays);
+
+            // Step 3: Fill in a DailyBalance for every calendar day in the gap
             BigDecimal dailyInterest = gapDays > 0
                     ? interestForGap.divide(BigDecimal.valueOf(gapDays), 6, RoundingMode.HALF_UP)
                     : BigDecimal.ZERO;
@@ -111,13 +122,6 @@ public abstract class AbstractInterestCalculator {
                         dailyInterest.multiply(BigDecimal.valueOf(d)));
                 BigDecimal closingForDay = openingForDay.add(dailyInterest);
 
-                // Only record transaction amounts on the actual event date (d == 0)
-                BigDecimal txAmount = (d == 0)
-                        ? todaysTx.stream()
-                                   .map(t -> t.isDebit() ? t.getAmount() : t.getAmount().negate())
-                                   .reduce(BigDecimal.ZERO, BigDecimal::add)
-                        : BigDecimal.ZERO;
-
                 results.add(recordDailyResult(day,
                         d == 0 ? runningBalance : openingForDay,
                         closingForDay,
@@ -125,7 +129,6 @@ public abstract class AbstractInterestCalculator {
                         BigDecimal.ZERO));
             }
 
-            // Move running balance forward: post-transaction balance + all gap interest
             runningBalance = balanceAfterTx.add(interestForGap);
         }
 
