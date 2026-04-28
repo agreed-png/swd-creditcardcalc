@@ -70,6 +70,7 @@ public class MainController {
             stateContext.transitionToDataLoaded();
             stateContext.transitionToConfigured();
             simulationController.setAccount(account);
+            showLoadSummary(parentComponent, account);
             updateStatusBar();
         });
 
@@ -105,6 +106,47 @@ public class MainController {
 
     private void showError(java.awt.Component parent, String message) {
         JOptionPane.showMessageDialog(parent, message, "Error", JOptionPane.ERROR_MESSAGE);
+    }
+        
+    /**
+     * Step 4 (Use Case): after a successful CSV parse, confirm to the user:
+     * number of records, total purchases, total payments, and date range.
+     */
+    private void showLoadSummary(java.awt.Component parent,
+                                  edu.wm.cs.cs301.s2026.creditcardcalc.model.account.Account account) {
+        java.math.BigDecimal totalPurchases = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal totalPayments  = java.math.BigDecimal.ZERO;
+        java.time.LocalDate  earliest       = null;
+        java.time.LocalDate  latest         = null;
+        int recordCount = 0;
+
+        for (edu.wm.cs.cs301.s2026.creditcardcalc.model.transaction.Transaction t
+                : account.getTransactions()) {
+            recordCount++;
+            if (t.getType() == edu.wm.cs.cs301.s2026.creditcardcalc.model.transaction.Transaction.Type.PAYMENT) {
+                totalPayments = totalPayments.add(t.getAmount());
+            } else {
+                totalPurchases = totalPurchases.add(t.getAmount());
+            }
+            if (earliest == null || t.getDate().isBefore(earliest)) earliest = t.getDate();
+            if (latest   == null || t.getDate().isAfter(latest))    latest   = t.getDate();
+        }
+
+        String message = String.format(
+                "File loaded successfully!%n%n" +
+                "  Records parsed:   %d%n" +
+                "  Total purchases:  $%,.2f%n" +
+                "  Total payments:   $%,.2f%n" +
+                "  Date range:       %s  →  %s%n%n" +
+                "Please review your configuration and click 'Run Simulation'.",
+                recordCount,
+                totalPurchases,
+                totalPayments,
+                earliest != null ? earliest : "N/A",
+                latest   != null ? latest   : "N/A");
+
+        JOptionPane.showMessageDialog(parent, message,
+                "File Loaded", JOptionPane.INFORMATION_MESSAGE);
     }
 
     /**
