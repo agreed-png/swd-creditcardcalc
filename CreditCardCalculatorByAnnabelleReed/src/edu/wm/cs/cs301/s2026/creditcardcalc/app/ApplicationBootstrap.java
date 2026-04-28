@@ -48,7 +48,9 @@ public class ApplicationBootstrap {
                 30,
                 new BigDecimal("0.035"), // this needs to be the user input
                 SYNCHRONY_MIN_PAYMENT_FLOOR,
-                SYNCHRONY_CREDIT_LIMIT
+                SYNCHRONY_CREDIT_LIMIT,
+                25,   // default grace period days
+                20    // default due day of month
         );
 
         CSVAccountRepository      repository = new CSVAccountRepository(defaultConfig);
@@ -183,7 +185,9 @@ public class ApplicationBootstrap {
                 billingCycleDays,
                 panel.getMinimumPaymentPercent(),
                 SYNCHRONY_MIN_PAYMENT_FLOOR,
-                SYNCHRONY_CREDIT_LIMIT
+                SYNCHRONY_CREDIT_LIMIT,
+                panel.getGracePeriodDays(),    // Bug 4 fix: was silently discarded before
+                panel.getDueDayOfMonth()       // Bug 4 fix: was silently discarded before
         );
     }
 

@@ -24,6 +24,8 @@ public class AccountConfiguration {
     private final BigDecimal minimumPaymentPercent;
     private final BigDecimal minimumPaymentFloor;
     private final BigDecimal creditLimit;
+    private final int gracePeriodDays;
+    private final int dueDayOfMonth;
 
     /**
      * Constructs an account configuration.
@@ -34,12 +36,16 @@ public class AccountConfiguration {
      *                               (e.g., 0.02 for 2%)
      * @param minimumPaymentFloor    the minimum dollar amount ever billed (e.g., $25)
      * @param creditLimit            the credit limit for the account
+     * @param gracePeriodDays        number of interest-free days after the billing cycle closes
+     * @param dueDayOfMonth          day of month the payment is due (e.g., 20)
      */
     public AccountConfiguration(BigDecimal annualPercentageRate,
                                  int billingCycleDays,
                                  BigDecimal minimumPaymentPercent,
                                  BigDecimal minimumPaymentFloor,
-                                 BigDecimal creditLimit) {
+                                 BigDecimal creditLimit,
+                                 int gracePeriodDays,
+                                 int dueDayOfMonth) {
         if (annualPercentageRate == null || annualPercentageRate.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("APR must be positive");
         }
@@ -50,6 +56,9 @@ public class AccountConfiguration {
         this.minimumPaymentFloor   = minimumPaymentFloor != null
                 ? minimumPaymentFloor : new BigDecimal("30.00");
         this.creditLimit           = creditLimit != null ? creditLimit : new BigDecimal("5000.00");
+        this.gracePeriodDays       = gracePeriodDays >= 0 ? gracePeriodDays : 0;
+        this.dueDayOfMonth         = (dueDayOfMonth >= 1 && dueDayOfMonth <= 28)
+                ? dueDayOfMonth : 20;
     }
 
     /**
@@ -76,4 +85,10 @@ public class AccountConfiguration {
 
     /** @return the credit limit */
     public BigDecimal getCreditLimit()           { return creditLimit; }
+
+    /** @return number of interest-free grace period days after the cycle closes */
+    public int getGracePeriodDays()              { return gracePeriodDays; }
+
+    /** @return the day of month on which payment is due (1–28) */
+    public int getDueDayOfMonth()                { return dueDayOfMonth; }
 }
