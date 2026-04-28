@@ -91,7 +91,9 @@ public class ApplicationBootstrap {
         mainFrame.addOpenCsvListener(e -> mainController.onLoadCSV(mainFrame));
         mainFrame.addExitListener(e -> System.exit(0));
 
-        // View Historical button — replays the CSV exactly as-is
+        // "Confirm & Proceed" button — Step 6 of the Use Case.
+        // Shows a confirmation dialog summarising the loaded CSV data and the
+        // current configuration, then runs the historical simulation (Step 7).
         configPanel.getHistoricalButton().addActionListener(e -> {
             if (!stateContext.canRunSimulation()) {
                 JOptionPane.showMessageDialog(mainFrame,
@@ -102,13 +104,28 @@ public class ApplicationBootstrap {
             try {
                 AccountConfiguration cfg = buildConfigFromPanel(configPanel);
                 Account account = mainController.getCurrentAccount();
-                if (account != null) account.setConfiguration(cfg);
+                if (account != null) {
+                    account.setConfiguration(cfg);
+                    injectStartingBalance(account, configPanel); // was missing for historical mode
+                }
             } catch (NumberFormatException | java.time.format.DateTimeParseException ex) {
                 JOptionPane.showMessageDialog(mainFrame,
                         "Invalid input: " + ex.getMessage(),
                         "Input Error", JOptionPane.ERROR_MESSAGE);
                 return;
             }
+
+            // Step 6: confirm CSV data and configuration before computing
+            String confirmMsg = buildStep6ConfirmationMessage(
+                    mainController.getCurrentAccount(), configPanel);
+            int choice = JOptionPane.showConfirmDialog(
+                    mainFrame, confirmMsg,
+                    "Step 6 – Confirm Data & Configuration",
+                    JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.INFORMATION_MESSAGE);
+            if (choice != JOptionPane.OK_OPTION) return;
+
+            // Step 7: compute historical results
             chartController.setCompareMode(false);
             simulationController.onViewHistorical(
                     configPanel.getBillingCycleStartDate(),
@@ -215,6 +232,64 @@ public class ApplicationBootstrap {
                 panel.getGracePeriodDays(),    // Bug 4 fix: was silently discarded before
                 panel.getDueDayOfMonth()       // Bug 4 fix: was silently discarded before
         );
+    }
+
+    /**
+     * Builds the Step 6 confirmation message shown before the historical simulation runs.
+     *
+     * <p>Displays a summary of both the loaded CSV data and the current configuration
+     * so the user can verify everything is correct before proceeding to Step 7.
+     *
+     * @param account the loaded account (may be null if no CSV was loaded yet)
+     * @param panel   the configuration panel
+     * @return a formatted confirmation string for display in a dialog
+     */
+    private static String buildStep6ConfirmationMessage(Account account,
+                                                         ConfigurationPanel panel) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Please confirm your CSV data and configuration before computing historical results.\n\n");
+
+        if (account != null) {
+            java.math.BigDecimal totalPurchases = java.math.BigDecimal.ZERO;
+            java.math.BigDecimal totalPayments  = java.math.BigDecimal.ZERO;
+            java.time.LocalDate  earliest       = null;
+            java.time.LocalDate  latest         = null;
+            int records = 0;
+
+            for (Transaction t : account.getTransactions()) {
+                records++;
+                if (t.getType() == Transaction.Type.PAYMENT)
+                    totalPayments  = totalPayments.add(t.getAmount());
+                else
+                    totalPurchases = totalPurchases.add(t.getAmount());
+                if (earliest == null || t.getDate().isBefore(earliest)) earliest = t.getDate();
+                if (latest   == null || t.getDate().isAfter(latest))    latest   = t.getDate();
+            }
+
+            sb.append("CSV Data:\n");
+            sb.append(String.format("  Records parsed:    %d%n", records));
+            sb.append(String.format("  Total purchases:   $%,.2f%n", totalPurchases));
+            sb.append(String.format("  Total payments:    $%,.2f%n", totalPayments));
+            sb.append(String.format("  Date range:        %s  →  %s%n%n",
+                    earliest != null ? earliest : "N/A",
+                    latest   != null ? latest   : "N/A"));
+        }
+
+        sb.append("Configuration:\n");
+        sb.append(String.format("  APR:                  %.2f%%%n",
+                panel.getApr().multiply(new java.math.BigDecimal("100")).doubleValue()));
+        sb.append(String.format("  Billing cycle start:  %s%n", panel.getBillingCycleStartDate()));
+        sb.append(String.format("  Due day of month:     %d%n", panel.getDueDayOfMonth()));
+        sb.append(String.format("  Grace period:         %d days%n", panel.getGracePeriodDays()));
+        sb.append(String.format("  Min. payment:         %.1f%%%n",
+                panel.getMinimumPaymentPercent().multiply(new java.math.BigDecimal("100")).doubleValue()));
+        java.math.BigDecimal startBal = panel.getStartingBalance();
+        if (startBal.compareTo(java.math.BigDecimal.ZERO) > 0)
+            sb.append(String.format("  Starting balance:     $%,.2f%n", startBal));
+        sb.append(String.format("  Simulation end date:  %s%n%n", panel.getEndDate()));
+
+        sb.append("Click OK to compute historical results (Step 7).");
+        return sb.toString();
     }
 
     /**
