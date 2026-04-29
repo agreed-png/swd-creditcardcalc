@@ -265,12 +265,25 @@ public class ChartPanelView extends JPanel implements SimulationListener {
             g2.setColor(palette[(s + colorOffset) % palette.length]);
             g2.setStroke(useDash ? dashed : solid);
 
-            for (int i = 1; i < series.length; i++) {
-                int x1 = margin + (int)((i - 1) / (double) maxX * chartW);
-                int y1 = margin + chartH - (int)(series[i - 1] / maxY * chartH);
-                int x2 = margin + (int)(i       / (double) maxX * chartW);
-                int y2 = margin + chartH - (int)(series[i]      / maxY * chartH);
-                g2.drawLine(x1, y1, x2, y2);
+            if (series.length == 1) {
+                // Single data point — draw a visible dot at the centre of the x-axis
+                int x = margin + chartW / 2;
+                int y = margin + chartH - (int)(series[0] / maxY * chartH);
+                g2.fillOval(x - 4, y - 4, 8, 8);
+            } else {
+                for (int i = 1; i < series.length; i++) {
+                    int x1 = margin + (int)((i - 1) / (double) maxX * chartW);
+                    int y1 = margin + chartH - (int)(series[i - 1] / maxY * chartH);
+                    int x2 = margin + (int)(i       / (double) maxX * chartW);
+                    int y2 = margin + chartH - (int)(series[i]      / maxY * chartH);
+                    g2.drawLine(x1, y1, x2, y2);
+                    // Draw a dot at each data point for clarity
+                    g2.fillOval(x2 - 3, y2 - 3, 6, 6);
+                }
+                // Dot at the first point too
+                int x0 = margin;
+                int y0 = margin + chartH - (int)(series[0] / maxY * chartH);
+                g2.fillOval(x0 - 3, y0 - 3, 6, 6);
             }
 
             // Legend entry (only drawn on the first pass to avoid duplicates)
