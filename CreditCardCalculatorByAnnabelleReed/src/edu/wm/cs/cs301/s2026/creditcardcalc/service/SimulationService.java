@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.time.LocalDate;
 
 /**
  * Executes historical and what-if payment simulations.
@@ -83,102 +84,156 @@ public class SimulationService {
                 .map(Transaction::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // Phase 1: compute full daily balance timeline
-        List<DailyBalance> dailyBalances = calculator.calculate(
-                account,
-                configuration.getStartDate(),
-                configuration.getEndDate());
+        // ── Historical mode: unchanged behaviour ─────────────────────────────
+        // Compute the full timeline once, slice into cycles, then replace
+        // strategy-computed payments with the real CSV payment rows.
+        if (configuration.isHistoricalMode()) {
+            List<DailyBalance> dailyBalances = calculator.calculate(
+                    account,
+                    configuration.getStartDate(),
+                    configuration.getEndDate());
 
-        // Phase 2: slice into billing cycles
-        List<StatementCycle> cycles = cycleManager.buildCycles(dailyBalances);
+            List<StatementCycle> cycles = cycleManager.buildCycles(dailyBalances);
+            List<StatementCycle> paid   = new ArrayList<>();
+            BigDecimal csvTotal         = BigDecimal.ZERO;
+            BigDecimal totalInterest    = BigDecimal.ZERO;
 
-        // Phase 3: walk cycles, apply payments, track totals
-        // KEY FIX: we track the running balance after payment so each cycle
-        // starts from the correct post-payment balance, not the full pre-payment balance.
-        BigDecimal totalInterest   = BigDecimal.ZERO;
-        BigDecimal totalPayments   = BigDecimal.ZERO;
-        int        monthsToPayoff  = cycles.size();
-        List<StatementCycle> paid  = new ArrayList<>();
+            for (StatementCycle cycle : cycles) {
+                totalInterest = totalInterest.add(cycle.getTotalInterest());
 
-        // This tracks the balance carried forward after each payment.
-        // It starts at zero and accumulates — the daily balance timeline
-        // already has purchases and interest baked in, so we just need to
-        // track the payment reductions cycle by cycle.
-        BigDecimal carryForwardReduction = BigDecimal.ZERO;
+                BigDecimal cyclePayment = account.getTransactions().stream()
+                        .filter(t -> t.getType() == Transaction.Type.PAYMENT)
+                        .filter(t -> !t.getDate().isBefore(cycle.getCycleStart())
+                                  && !t.getDate().isAfter(cycle.getCycleEnd()))
+                        .map(Transaction::getAmount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        for (int i = 0; i < cycles.size() && i < MAX_CYCLES; i++) {
-            StatementCycle cycle = cycles.get(i);
+                csvTotal = csvTotal.add(cyclePayment);
+                paid.add(new StatementCycle(
+                        cycle.getCycleStart(), cycle.getCycleEnd(),
+                        cycle.getDailyBalances(),
+                        cycle.getStatementBalance(),
+                        cycle.getTotalInterest(),
+                        cycle.getMinimumPaymentDue(),
+                        cyclePayment));
+            }
 
-            // Effective statement balance = what the timeline shows minus prior payments
-            BigDecimal effectiveBalance = cycle.getStatementBalance()
-                    .subtract(carryForwardReduction)
-                    .max(BigDecimal.ZERO);
+            return new SimulationResult(
+                    paymentStrategy.getDisplayName(),
+                    dailyBalances,
+                    paid,
+                    totalInterest,
+                    csvTotal,
+                    paid.size(),
+                    totalPurchases);
+        }
 
-            totalInterest = totalInterest.add(cycle.getTotalInterest());
+        // ── What-if mode: iterative cycle-by-cycle simulation ────────────────
+        //
+        // The root cause of the bug: previously the calculator was run once
+        // over the entire 50-year horizon and payments were subtracted from
+        // the resulting astronomical numbers.  The correct approach is to
+        // simulate one billing cycle at a time, always starting from the
+        // post-payment balance of the previous cycle.
+        //
+        // Algorithm for each cycle:
+        //   1. Determine the cycle's date window.
+        //   2. Call calculate() with the carry-forward balance as startingBalance,
+        //      so interest compounds on what is actually owed.
+        //   3. Ask the PaymentStrategy how much to pay on that cycle's balance.
+        //   4. Carry (cycleEndBalance - payment) into the next cycle.
+        //   5. Stop when the balance reaches $0 or MAX_CYCLES is hit.
 
-            // Build a temporary cycle with the effective balance for payment calculation
-            StatementCycle effectiveCycle = new StatementCycle(
-                    cycle.getCycleStart(),
-                    cycle.getCycleEnd(),
-                    cycle.getDailyBalances(),
-                    effectiveBalance,
-                    cycle.getTotalInterest(),
-                    cycle.getMinimumPaymentDue()
-            );
+        BigDecimal totalInterest  = BigDecimal.ZERO;
+        BigDecimal totalPayments  = BigDecimal.ZERO;
+        int        monthsToPayoff = 0;
+        List<StatementCycle>  paid          = new ArrayList<>();
+        List<DailyBalance>    allDailyBalances = new ArrayList<>();
 
-            BigDecimal payment = paymentStrategy.calculatePayment(
-                    effectiveCycle, account.getConfiguration());
+        // Determine cycle boundaries up-front (same logic as StatementCycleManager)
+        // by doing a dummy single-day calculation to get the first due date.
+        LocalDate simStart = configuration.getStartDate();
+        LocalDate simEnd   = configuration.getEndDate();
 
-            // Cap payment at effective balance — can't pay more than you owe
-            payment = payment.min(effectiveBalance);
-            totalPayments        = totalPayments.add(payment);
-            carryForwardReduction = carryForwardReduction.add(payment);
+        // Build the list of cycle end-dates that span [simStart, simEnd]
+        List<LocalDate> cycleEnds = buildCycleEndDates(
+                simStart, simEnd, account.getConfiguration().getDueDayOfMonth());
 
-            // Rebuild with the final payment amount recorded
+        BigDecimal carryBalance = BigDecimal.ZERO; // post-payment balance entering each cycle
+        LocalDate  cycleStart   = simStart;
+
+        for (int i = 0; i < cycleEnds.size() && i < MAX_CYCLES; i++) {
+            LocalDate cycleEnd = cycleEnds.get(i);
+
+            // Skip cycles that lie entirely after the simulation end date
+            if (cycleStart.isAfter(simEnd)) break;
+            LocalDate effectiveCycleEnd = cycleEnd.isAfter(simEnd) ? simEnd : cycleEnd;
+
+            // If we have already paid off the balance, pad remaining days with zeros
+            if (carryBalance.compareTo(BigDecimal.ZERO) <= 0 && i > 0) {
+                padZeroBalances(allDailyBalances, cycleStart, effectiveCycleEnd);
+                cycleStart = effectiveCycleEnd.plusDays(1);
+                continue;
+            }
+
+            // Step 1: compute daily balances for this cycle starting from carryBalance
+            List<DailyBalance> cycleDailyBalances = calculator.calculate(
+                    account, cycleStart, effectiveCycleEnd, carryBalance);
+
+            allDailyBalances.addAll(cycleDailyBalances);
+
+            // Step 2: summarise the cycle
+            BigDecimal cycleInterest = cycleDailyBalances.stream()
+                    .map(DailyBalance::getInterestAccrued)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            BigDecimal statementBalance = cycleDailyBalances.isEmpty()
+                    ? carryBalance
+                    : cycleDailyBalances.get(cycleDailyBalances.size() - 1).getClosingBalance();
+
+            BigDecimal minPayment = calculateMinimumPayment(statementBalance, account.getConfiguration());
+
+            StatementCycle cycle = new StatementCycle(
+                    cycleStart, effectiveCycleEnd,
+                    cycleDailyBalances,
+                    statementBalance,
+                    cycleInterest,
+                    minPayment);
+
+            totalInterest = totalInterest.add(cycleInterest);
+
+            // Step 3: ask the strategy how much to pay
+            BigDecimal payment = paymentStrategy.calculatePayment(cycle, account.getConfiguration());
+            payment = payment.min(statementBalance); // can't pay more than owed
+
+            totalPayments  = totalPayments.add(payment);
+            monthsToPayoff = i + 1;
+
             paid.add(new StatementCycle(
-                    cycle.getCycleStart(),
-                    cycle.getCycleEnd(),
-                    cycle.getDailyBalances(),
-                    effectiveBalance,
-                    cycle.getTotalInterest(),
-                    cycle.getMinimumPaymentDue(),
+                    cycleStart, effectiveCycleEnd,
+                    cycleDailyBalances,
+                    statementBalance,
+                    cycleInterest,
+                    minPayment,
                     payment));
 
-            // Check if fully paid off
-            if (effectiveBalance.subtract(payment).compareTo(BigDecimal.ZERO) <= 0) {
-                monthsToPayoff = i + 1;
+            // Step 4: carry forward the remaining balance
+            carryBalance = statementBalance.subtract(payment).max(BigDecimal.ZERO);
+
+            if (carryBalance.compareTo(BigDecimal.ZERO) == 0) {
+                // Fully paid off — pad remaining simulation days with zeros
+                if (cycleEnd.isBefore(simEnd)) {
+                    padZeroBalances(allDailyBalances, effectiveCycleEnd.plusDays(1), simEnd);
+                }
                 break;
             }
+
+            cycleStart = effectiveCycleEnd.plusDays(1);
         }
-        
-	    // In historical mode the strategy pays $0 — actual payments came from CSV rows.
-	    // Replace strategy-computed totals and per-cycle amounts with real CSV payment data.
-	    if (configuration.isHistoricalMode()) {
-	        List<StatementCycle> adjusted = new ArrayList<>();
-	        BigDecimal csvTotal = BigDecimal.ZERO;
-	        for (StatementCycle cycle : paid) {
-	            BigDecimal cyclePayment = account.getTransactions().stream()
-	                    .filter(t -> t.getType() == Transaction.Type.PAYMENT)
-	                    .filter(t -> !t.getDate().isBefore(cycle.getCycleStart())
-	                              && !t.getDate().isAfter(cycle.getCycleEnd()))
-	                    .map(Transaction::getAmount)
-	                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-	            csvTotal = csvTotal.add(cyclePayment);
-	            adjusted.add(new StatementCycle(
-	                    cycle.getCycleStart(), cycle.getCycleEnd(),
-	                    cycle.getDailyBalances(),
-	                    cycle.getStatementBalance(),
-	                    cycle.getTotalInterest(),
-	                    cycle.getMinimumPaymentDue(),
-	                    cyclePayment));
-	        }
-	        paid = adjusted;
-	        totalPayments = csvTotal;
-	    }
-       
+
         return new SimulationResult(
                 paymentStrategy.getDisplayName(),
-                buildAdjustedDailyBalances(dailyBalances, paid),
+                allDailyBalances,
                 paid,
                 totalInterest,
                 totalPayments,
@@ -187,67 +242,59 @@ public class SimulationService {
     }
 
     /**
-     * Builds a daily balance list that reflects post-payment balances so each
-     * strategy's chart line diverges correctly.
-     *
-     * <p>The raw {@code dailyBalances} timeline has no payments baked in —
-     * it is the same for every strategy. We use the effective statement balance
-     * from each paid cycle to scale the closing balance of each day within that
-     * cycle, producing a strategy-specific daily balance curve.
-     *
-     * @param rawDailyBalances the unmodified interest-only timeline
-     * @param paidCycles       statement cycles with post-payment effective balances
-     * @return adjusted daily balances reflecting this strategy's payments
+     * Builds an ordered list of cycle-end dates that covers [simStart, simEnd],
+     * advancing month-by-month from the first due date on or after simStart.
      */
-    private List<DailyBalance> buildAdjustedDailyBalances(
-            List<DailyBalance> rawDailyBalances,
-            List<StatementCycle> paidCycles) {
-
-        if (paidCycles.isEmpty()) return rawDailyBalances;
-
-        List<DailyBalance> adjusted = new ArrayList<>(rawDailyBalances.size());
-        int dayIndex = 0;
-
-        for (StatementCycle cycle : paidCycles) {
-            // The effective balance at cycle end (after payment deduction)
-            BigDecimal cycleEndBalance = cycle.getStatementBalance();
-            int cycleDayCount = cycle.getDailyBalances().size();
-
-            // Scale each day in this cycle proportionally to the effective end balance
-            BigDecimal rawCycleEnd = cycle.getDailyBalances().isEmpty()
-                    ? BigDecimal.ONE
-                    : cycle.getDailyBalances().get(cycle.getDailyBalances().size() - 1)
-                            .getClosingBalance();
-
-            for (int d = 0; d < cycleDayCount && dayIndex < rawDailyBalances.size(); d++, dayIndex++) {
-                DailyBalance raw = rawDailyBalances.get(dayIndex);
-                BigDecimal adjustedClosing;
-                if (rawCycleEnd.compareTo(BigDecimal.ZERO) <= 0) {
-                    adjustedClosing = BigDecimal.ZERO;
-                } else {
-                    // Scale: adjustedClosing = raw.closing * (effectiveCycleEnd / rawCycleEnd)
-                    adjustedClosing = raw.getClosingBalance()
-                            .multiply(cycleEndBalance)
-                            .divide(rawCycleEnd, 2, java.math.RoundingMode.HALF_UP)
-                            .max(BigDecimal.ZERO);
-                }
-                adjusted.add(new edu.wm.cs.cs301.s2026.creditcardcalc.model.balance.DailyBalance(
-                        raw.getDate(),
-                        raw.getOpeningBalance(),
-                        adjustedClosing,
-                        raw.getInterestAccrued(),
-                        raw.getPaymentApplied()));
-            }
+    private List<LocalDate> buildCycleEndDates(LocalDate simStart,
+                                                LocalDate simEnd,
+                                                int dueDayOfMonth) {
+        List<LocalDate> ends = new ArrayList<>();
+        int effectiveDay = Math.min(dueDayOfMonth, simStart.lengthOfMonth());
+        LocalDate cursor  = simStart.withDayOfMonth(effectiveDay);
+        if (cursor.isBefore(simStart)) {
+            cursor = cursor.plusMonths(1)
+                     .withDayOfMonth(Math.min(dueDayOfMonth, cursor.plusMonths(1).lengthOfMonth()));
         }
-
-        // If simulation ended before the full date range (paid off early), pad with zeros
-        while (dayIndex < rawDailyBalances.size()) {
-            DailyBalance raw = rawDailyBalances.get(dayIndex++);
-            adjusted.add(new edu.wm.cs.cs301.s2026.creditcardcalc.model.balance.DailyBalance(
-                    raw.getDate(), BigDecimal.ZERO, BigDecimal.ZERO,
-                    BigDecimal.ZERO, BigDecimal.ZERO));
+        while (!cursor.isAfter(simEnd)) {
+            ends.add(cursor);
+            cursor = cursor.plusMonths(1)
+                     .withDayOfMonth(Math.min(dueDayOfMonth, cursor.plusMonths(1).lengthOfMonth()));
         }
-
-        return adjusted;
+        // Always include simEnd as the last boundary
+        if (ends.isEmpty() || !ends.get(ends.size() - 1).isEqual(simEnd)) {
+            ends.add(simEnd);
+        }
+        return ends;
     }
+
+    /**
+     * Computes the minimum payment for a statement balance using the account rules.
+     * Mirrors the logic in StatementCycleManager so the iterative simulator
+     * produces consistent minimum-payment figures without needing to call that class.
+     */
+    private BigDecimal calculateMinimumPayment(BigDecimal statementBalance,
+                                               edu.wm.cs.cs301.s2026.creditcardcalc.model.account.AccountConfiguration config) {
+        if (statementBalance.compareTo(BigDecimal.ZERO) <= 0) return BigDecimal.ZERO;
+        BigDecimal floor   = config.getMinimumPaymentFloor();
+        if (statementBalance.compareTo(floor) <= 0) return statementBalance;
+        BigDecimal percent = statementBalance
+                .multiply(config.getMinimumPaymentPercent())
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+        return percent.max(floor);
+    }
+
+    /**
+     * Appends zero-balance DailyBalance records for every calendar day in
+     * [from, to] (inclusive).  Used to pad the daily-balance list when the
+     * debt is paid off before the simulation end date.
+     */
+    private void padZeroBalances(List<DailyBalance> target, LocalDate from, LocalDate to) {
+        LocalDate d = from;
+        while (!d.isAfter(to)) {
+            target.add(new DailyBalance(d, BigDecimal.ZERO, BigDecimal.ZERO,
+                    BigDecimal.ZERO, BigDecimal.ZERO));
+            d = d.plusDays(1);
+        }
+    }
+
 }

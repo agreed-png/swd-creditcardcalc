@@ -65,6 +65,27 @@ public abstract class AbstractInterestCalculator {
     public final List<DailyBalance> calculate(Account account,
                                                LocalDate startDate,
                                                LocalDate endDate) {
+        return calculate(account, startDate, endDate, BigDecimal.ZERO);
+    }
+
+    /**
+     * Runs the calculation over {@code [startDate, endDate]} starting from
+     * {@code startingBalance} instead of zero.
+     *
+     * <p>Used by the what-if simulator to begin each billing cycle from the
+     * post-payment balance of the previous cycle, so interest compounds on the
+     * correct remaining balance rather than the original principal.
+     *
+     * @param account         the account whose transactions drive the balance
+     * @param startDate       first date of the simulation range (inclusive)
+     * @param endDate         last date of the simulation range (inclusive)
+     * @param startingBalance the carry-forward balance entering this range
+     * @return ordered list of {@link DailyBalance} records, one per day
+     */
+    public final List<DailyBalance> calculate(Account account,
+                                               LocalDate startDate,
+                                               LocalDate endDate,
+                                               BigDecimal startingBalance) {
         Map<LocalDate, List<Transaction>> byDate = indexTransactionsByDate(account);
         AccountConfiguration config = account.getConfiguration();
 
@@ -80,7 +101,8 @@ public abstract class AbstractInterestCalculator {
         }
 
         List<DailyBalance> results = new ArrayList<>();
-        BigDecimal runningBalance = BigDecimal.ZERO;
+        BigDecimal runningBalance = (startingBalance != null)
+                ? startingBalance : BigDecimal.ZERO;
         int gracePeriodDays = config.getGracePeriodDays();
 
         // When balance hits $0 (paid in full), no interest accrues for
