@@ -71,85 +71,50 @@ public class ConfigurationPanel extends JPanel {
 
     // ─── Typed getters for controller use ─────────────────────────────────────
 
-    /**
-     * @return the APR as a decimal (e.g., 0.35 for 35%)
-     * @throws NumberFormatException if the field is not a valid decimal
-     */
     public BigDecimal getApr() {
         return new BigDecimal(aprField.getText().trim());
     }
 
-    /**
-     * @return the billing cycle start date
-     * @throws DateTimeParseException if not in yyyy-MM-dd format
-     */
     public LocalDate getBillingCycleStartDate() {
         return LocalDate.parse(billingStartDateField.getText().trim());
     }
 
-    /**
-     * @return the due date day-of-month (e.g., 20 means the 20th of each month)
-     * @throws NumberFormatException if the field is not a valid integer
-     */
     public int getDueDayOfMonth() {
         return Integer.parseInt(dueDayField.getText().trim());
     }
 
-    /**
-     * @return the grace period in days; 0 if the field is left blank
-     */
     public int getGracePeriodDays() {
         String text = gracePeriodField.getText().trim();
         if (text.isEmpty()) return 0;
         return Integer.parseInt(text);
     }
 
-    /**
-     * @return minimum payment as a decimal fraction (e.g., 0.02 for 2%)
-     * @throws NumberFormatException if the field is not a valid decimal
-     */
     public BigDecimal getMinimumPaymentPercent() {
         return new BigDecimal(minPaymentPctField.getText().trim());
     }
 
-    /**
-     * @return the optional starting balance; BigDecimal.ZERO if left blank
-     */
     public BigDecimal getStartingBalance() {
         String text = startingBalanceField.getText().trim();
         if (text.isEmpty()) return BigDecimal.ZERO;
         return new BigDecimal(text);
     }
 
-    /**
-     * @return simulation end date
-     * @throws DateTimeParseException if not in yyyy-MM-dd format
-     */
     public LocalDate getEndDate() {
         return LocalDate.parse(endDateField.getText().trim());
     }
 
-    /**
-     * @return fixed monthly payment amount (only relevant for FIXED_AMOUNT strategy)
-     */
     public BigDecimal getFixedAmount() {
         String text = fixedAmountField.getText().trim();
         if (text.isEmpty()) return BigDecimal.ZERO;
         return new BigDecimal(text);
     }
 
-    /** @return the payment strategy type currently selected in the dropdown */
     public PaymentStrategyType getSelectedPaymentStrategy() {
         return (PaymentStrategyType) paymentStrategyBox.getSelectedItem();
     }
 
-    /** @return the Run Simulation button */
     public JButton getRunButton()        { return runButton; }
-
-    /** @return the Compare All Strategies button */
     public JButton getCompareButton()    { return compareButton; }
-
-    /** @return the View Historical button */
     public JButton getHistoricalButton() { return historicalButton; }
 
     // ─── Enable / disable ─────────────────────────────────────────────────────
@@ -212,7 +177,10 @@ public class ConfigurationPanel extends JPanel {
     }
 
     private JPanel buildButtonPanel() {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        // GridLayout(2,1) stacks the groups vertically so they always fit
+        // regardless of how narrow the left panel is.
+        JPanel panel = new JPanel(new GridLayout(2, 1, 0, 4));
+        panel.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
 
         // Historical group — replays CSV transactions exactly as they occurred
         JPanel historicalGroup = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
