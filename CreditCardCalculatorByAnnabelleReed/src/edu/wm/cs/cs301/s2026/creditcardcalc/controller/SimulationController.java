@@ -82,7 +82,9 @@ public class SimulationController implements SimulationListener {
                     .endDate(endDate)
                     // NoPaymentStrategy is a safe placeholder — Phase 3 payments are
                     // irrelevant in historical mode because CSV payments drive the balance.
-                    .addPaymentStrategy(new edu.wm.cs.cs301.s2026.creditcardcalc.strategy.payment.NoPaymentStrategy())
+                    .addPaymentStrategy(new edu.wm.cs.cs301.s2026.creditcardcalc.strategy.payment.NoPaymentStrategy() {
+                        @Override public String getDisplayName() { return "Historical"; }
+                    })
                     .interestStrategy(strategyFactory.createInterestStrategy(interestType))
                     .compareMode(false)
                     .historicalMode(true)   // Historical: include CSV payment rows

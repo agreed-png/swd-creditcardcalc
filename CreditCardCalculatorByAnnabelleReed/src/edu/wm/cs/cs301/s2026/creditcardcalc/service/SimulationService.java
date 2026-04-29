@@ -150,7 +150,32 @@ public class SimulationService {
                 break;
             }
         }
-
+        
+	    // In historical mode the strategy pays $0 — actual payments came from CSV rows.
+	    // Replace strategy-computed totals and per-cycle amounts with real CSV payment data.
+	    if (configuration.isHistoricalMode()) {
+	        List<StatementCycle> adjusted = new ArrayList<>();
+	        BigDecimal csvTotal = BigDecimal.ZERO;
+	        for (StatementCycle cycle : paid) {
+	            BigDecimal cyclePayment = account.getTransactions().stream()
+	                    .filter(t -> t.getType() == Transaction.Type.PAYMENT)
+	                    .filter(t -> !t.getDate().isBefore(cycle.getCycleStart())
+	                              && !t.getDate().isAfter(cycle.getCycleEnd()))
+	                    .map(Transaction::getAmount)
+	                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+	            csvTotal = csvTotal.add(cyclePayment);
+	            adjusted.add(new StatementCycle(
+	                    cycle.getCycleStart(), cycle.getCycleEnd(),
+	                    cycle.getDailyBalances(),
+	                    cycle.getStatementBalance(),
+	                    cycle.getTotalInterest(),
+	                    cycle.getMinimumPaymentDue(),
+	                    cyclePayment));
+	        }
+	        paid = adjusted;
+	        totalPayments = csvTotal;
+	    }
+       
         return new SimulationResult(
                 paymentStrategy.getDisplayName(),
                 buildAdjustedDailyBalances(dailyBalances, paid),
