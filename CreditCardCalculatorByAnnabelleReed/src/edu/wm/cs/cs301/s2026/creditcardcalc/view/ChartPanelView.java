@@ -51,13 +51,19 @@ public class ChartPanelView extends JPanel implements SimulationListener {
     public void renderDatasets(List<ChartDataset> datasets) {
         if (datasets == null || datasets.isEmpty()) return;
 
-        updateBalanceChart(datasets);
-        updateInterestChart(datasets);
+        // Build a concise mode label used in chart titles and the status bar.
+        // Single result  → use the strategy name directly (e.g. "Historical", "Full Payment")
+        // Multiple results → "Compare: Strategy A, Strategy B, …"
+        String modeLabel = datasets.size() == 1
+                ? datasets.get(0).seriesLabel
+                : "Compare: " + datasets.stream().map(d -> d.seriesLabel)
+                                         .reduce((a, b) -> a + ", " + b).orElse("");
+
+        updateBalanceChart(datasets, modeLabel);
+        updateInterestChart(datasets, modeLabel);
         updateSummaryTable(datasets);
 
-        statusLabel.setText("Showing results for: "
-                + datasets.stream().map(d -> d.seriesLabel)
-                           .reduce((a, b) -> a + ", " + b).orElse(""));
+        statusLabel.setText("Showing: " + modeLabel);
         revalidate();
         repaint();
     }
@@ -81,8 +87,9 @@ public class ChartPanelView extends JPanel implements SimulationListener {
 
     // ─── Private rendering helpers ────────────────────────────────────────────
 
-    private void updateBalanceChart(List<ChartDataset> datasets) {
+    private void updateBalanceChart(List<ChartDataset> datasets, String modeLabel) {
         balanceTab.removeAll();
+        String chartTitle = modeLabel + " – Monthly Closing Balance";
         JPanel canvas = new JPanel() {
             @Override
             protected void paintComponent(Graphics g) {
@@ -91,7 +98,7 @@ public class ChartPanelView extends JPanel implements SimulationListener {
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                                     RenderingHints.VALUE_ANTIALIAS_ON);
                 drawLineChart(g2, datasets, getWidth(), getHeight(),
-                              "Monthly Closing Balance", "Month", "Balance ($)",
+                              chartTitle, "Month", "Balance ($)",
                               d -> d.monthlyBalances,
                               true, 0, -1);
             }
@@ -99,8 +106,9 @@ public class ChartPanelView extends JPanel implements SimulationListener {
         balanceTab.add(canvas, BorderLayout.CENTER);
     }
 
-    private void updateInterestChart(List<ChartDataset> datasets) {
+    private void updateInterestChart(List<ChartDataset> datasets, String modeLabel) {
         interestTab.removeAll();
+        String chartTitle = modeLabel + " – Monthly Interest & Payments";
         JPanel canvas = new JPanel() {
             @Override
             protected void paintComponent(Graphics g) {
@@ -123,13 +131,13 @@ public class ChartPanelView extends JPanel implements SimulationListener {
 
                 // Draw interest lines (with background, axes, title)
                 drawLineChart(g2, datasets, w, h,
-                              "Monthly Interest & Payments", "Month", "Amount ($)",
+                              chartTitle, "Month", "Amount ($)",
                               d -> d.monthlyInterest,
                               true, 0, combinedMax);
 
                 // Overlay payment lines on the same axes (no background redraw)
                 drawLineChart(g2, datasets, w, h,
-                              "Monthly Interest & Payments", "Month", "Amount ($)",
+                              chartTitle, "Month", "Amount ($)",
                               d -> d.monthlyPayments,
                               false, datasets.size(), combinedMax);
 

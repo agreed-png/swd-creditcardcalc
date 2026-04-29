@@ -45,7 +45,7 @@ public class ConfigurationPanel extends JPanel {
 
     private final JButton runButton        = new JButton("Run Simulation");
     private final JButton compareButton    = new JButton("Compare All Strategies");
-    private final JButton historicalButton = new JButton("Confirm & Proceed");
+    private final JButton historicalButton = new JButton("View Historical");
 
     /**
      * Builds the configuration panel with labelled input rows and action buttons.
@@ -54,9 +54,16 @@ public class ConfigurationPanel extends JPanel {
         setLayout(new BorderLayout(8, 8));
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
-        add(buildAccountSection(),    BorderLayout.NORTH);
-        add(buildSimulationSection(), BorderLayout.CENTER);
-        add(buildButtonPanel(),       BorderLayout.SOUTH);
+        // Stack the two input sections tightly in NORTH so they don't stretch.
+        // Putting them in CENTER causes GridLayout rows to expand to fill all space.
+        JPanel inputStack = new JPanel();
+        inputStack.setLayout(new BoxLayout(inputStack, BoxLayout.PAGE_AXIS));
+        inputStack.add(buildAccountSection());
+        inputStack.add(Box.createVerticalStrut(6));
+        inputStack.add(buildSimulationSection());
+
+        add(inputStack,         BorderLayout.NORTH);
+        add(buildButtonPanel(), BorderLayout.SOUTH);
 
         paymentStrategyBox.addActionListener(e -> updateFixedAmountVisibility());
         updateFixedAmountVisibility();
@@ -159,7 +166,6 @@ public class ConfigurationPanel extends JPanel {
         paymentStrategyBox.setEnabled(enabled);
         runButton.setEnabled(enabled);
         compareButton.setEnabled(enabled);
-        historicalButton.setEnabled(enabled);
     }
 
     // ─── Layout helpers ───────────────────────────────────────────────────────
@@ -206,10 +212,21 @@ public class ConfigurationPanel extends JPanel {
     }
 
     private JPanel buildButtonPanel() {
-        JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        panel.add(historicalButton);
-        panel.add(compareButton);
-        panel.add(runButton);
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+
+        // Historical group — replays CSV transactions exactly as they occurred
+        JPanel historicalGroup = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        historicalGroup.setBorder(new TitledBorder("Historical"));
+        historicalGroup.add(historicalButton);
+
+        // What-If group — applies a payment strategy to project future outcomes
+        JPanel whatIfGroup = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        whatIfGroup.setBorder(new TitledBorder("What-If"));
+        whatIfGroup.add(compareButton);
+        whatIfGroup.add(runButton);
+
+        panel.add(historicalGroup);
+        panel.add(whatIfGroup);
         return panel;
     }
 

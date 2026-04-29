@@ -156,6 +156,15 @@ public class ApplicationBootstrap {
                 return;
             }
 
+            if (configPanel.getSelectedPaymentStrategy()
+                    == edu.wm.cs.cs301.s2026.creditcardcalc.strategy.payment.PaymentStrategyType.FIXED_AMOUNT
+                    && configPanel.getFixedAmount().compareTo(java.math.BigDecimal.ZERO) <= 0) {
+                JOptionPane.showMessageDialog(mainFrame,
+                        "Please enter a fixed payment amount greater than $0.",
+                        "Input Required", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            
             chartController.setCompareMode(false);
             simulationController.onRunSimulation(
                     configPanel.getSelectedPaymentStrategy(),
