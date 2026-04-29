@@ -40,7 +40,11 @@ public class ConfigurationPanel extends JPanel {
     private final JTextField fixedAmountField = new JTextField("", 8);
 
     private final JComboBox<PaymentStrategyType> paymentStrategyBox =
-            new JComboBox<>(PaymentStrategyType.values());
+    		new JComboBox<>(new PaymentStrategyType[]{
+    			    PaymentStrategyType.FULL_PAYMENT,
+    			    PaymentStrategyType.MINIMUM_ONLY,
+    			    PaymentStrategyType.FIXED_AMOUNT
+    			});
 
     private final JButton runButton        = new JButton("Run Simulation");
     private final JButton compareButton    = new JButton("Compare All Strategies");
