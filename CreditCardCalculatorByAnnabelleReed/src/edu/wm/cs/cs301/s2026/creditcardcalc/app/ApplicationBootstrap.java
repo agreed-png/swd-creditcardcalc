@@ -201,6 +201,7 @@ public class ApplicationBootstrap {
                             edu.wm.cs.cs301.s2026.creditcardcalc.strategy.payment.PaymentStrategyType.values()),
                     InterestStrategyType.DAILY_COMPOUNDING,
                     configPanel.getBillingCycleStartDate(),
+                    configPanel.getFixedAmount(),
                     mainFrame,
                     chartController::flushPendingDatasets);  // Bug 1 fix: deliver datasets to chart
         });

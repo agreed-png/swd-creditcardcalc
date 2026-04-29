@@ -160,6 +160,7 @@ public class SimulationController implements SimulationListener {
     public void onCompareStrategies(List<PaymentStrategyType> paymentTypes,
                                      InterestStrategyType interestType,
                                      LocalDate startDate,
+                                     BigDecimal fixedAmount,
                                      java.awt.Component parentComponent,
                                      Runnable onComplete) {
         if (!stateContext.canCompare()) {
@@ -173,7 +174,14 @@ public class SimulationController implements SimulationListener {
         try {
             List<PaymentStrategy> strategies = new ArrayList<>();
             for (PaymentStrategyType type : paymentTypes) {
-                if (type == PaymentStrategyType.FIXED_AMOUNT) continue;
+                // NO_PAYMENT is an internal implementation detail for historical mode — never compare it
+                if (type == PaymentStrategyType.NO_PAYMENT) continue;
+                // FIXED_AMOUNT requires a dollar value; skip silently if none was provided
+                if (type == PaymentStrategyType.FIXED_AMOUNT) {
+                    if (fixedAmount == null || fixedAmount.compareTo(BigDecimal.ZERO) <= 0) continue;
+                    strategies.add(strategyFactory.createPaymentStrategy(type, fixedAmount));
+                    continue;
+                }
                 strategies.add(strategyFactory.createPaymentStrategy(type, null));
             }
 
