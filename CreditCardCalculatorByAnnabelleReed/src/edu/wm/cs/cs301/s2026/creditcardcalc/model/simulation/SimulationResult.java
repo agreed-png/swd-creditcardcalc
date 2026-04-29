@@ -23,6 +23,7 @@ public class SimulationResult {
     private final BigDecimal totalInterestPaid;
     private final BigDecimal totalPrincipalPaid;
     private final int monthsToPayoff;
+    private final BigDecimal totalPurchases;
 
     /**
      * Constructs a completed SimulationResult.
@@ -39,13 +40,14 @@ public class SimulationResult {
                              List<StatementCycle> statementCycles,
                              BigDecimal totalInterestPaid,
                              BigDecimal totalPrincipalPaid,
-                             int monthsToPayoff) {
+                             int monthsToPayoff, BigDecimal totalPurchases) {
         this.strategyLabel      = strategyLabel;
         this.dailyBalances      = Collections.unmodifiableList(dailyBalances);
         this.statementCycles    = Collections.unmodifiableList(statementCycles);
         this.totalInterestPaid  = totalInterestPaid;
         this.totalPrincipalPaid = totalPrincipalPaid;
         this.monthsToPayoff     = monthsToPayoff;
+        this.totalPurchases     = totalPurchases != null ? totalPurchases : BigDecimal.ZERO;
     }
 
     public String getStrategyLabel()              { return strategyLabel; }
@@ -54,4 +56,6 @@ public class SimulationResult {
     public BigDecimal getTotalInterestPaid()      { return totalInterestPaid; }
     public BigDecimal getTotalPrincipalPaid()     { return totalPrincipalPaid; }
     public int getMonthsToPayoff()                { return monthsToPayoff; }
+    public BigDecimal getTotalPurchases()           { return totalPurchases; }
+
 }

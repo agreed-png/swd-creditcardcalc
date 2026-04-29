@@ -16,11 +16,6 @@ import java.util.function.Consumer;
  * Converts {@link SimulationResult} objects into chart-ready data structures
  * and delivers them to the view via callbacks.
  *
- * <p>This controller registers as a {@link SimulationListener} and is notified
- * automatically when the {@link SimulationResultPublisher} fires. It builds
- * lightweight data-transfer objects (simple parallel arrays) from the domain
- * model so the view layer has no dependency on domain classes.
- *
  * <p>Design Pattern: MVC Controller, Observer (Subscriber)
  */
 public class ChartController implements SimulationListener {
@@ -31,24 +26,44 @@ public class ChartController implements SimulationListener {
      */
     public static class ChartDataset {
         public final String   seriesLabel;
-        public final double[] days;
-        public final double[] balances;
-        public final double[] cumulativeInterest;
-        public final double[] monthlyInterest;
+        public final double[] days;               // daily index (0..N)
+        public final double[] balances;           // daily closing balance
+        public final double[] cumulativeInterest; // running interest total per day
+        public final double[] monthlyInterest;    // interest charged per statement cycle
         public final int      monthsToPayoff;
 
-        ChartDataset(String seriesLabel,
+        // ── Step 8: summary metrics and monthly series ────────────────────────
+        public final double[] monthlyBalances;  // end-of-cycle effective balance, one per cycle
+        public final double[] monthlyPayments;  // payment applied per cycle
+        public final double   totalPurchases;   // sum of all PURCHASE transactions
+        public final double   totalPayments;    // total paid across all cycles
+        public final double   totalInterest;    // total interest charged
+        public final double   endingBalance;    // balance at end of last cycle
+
+        ChartDataset(String   seriesLabel,
                      double[] days,
                      double[] balances,
                      double[] cumulativeInterest,
                      double[] monthlyInterest,
-                     int monthsToPayoff) {
+                     int      monthsToPayoff,
+                     double[] monthlyBalances,
+                     double[] monthlyPayments,
+                     double   totalPurchases,
+                     double   totalPayments,
+                     double   totalInterest,
+                     double   endingBalance) {
             this.seriesLabel        = seriesLabel;
             this.days               = days;
             this.balances           = balances;
             this.cumulativeInterest = cumulativeInterest;
             this.monthlyInterest    = monthlyInterest;
             this.monthsToPayoff     = monthsToPayoff;
+            this.monthlyBalances    = monthlyBalances;
+            this.monthlyPayments    = monthlyPayments;
+            this.totalPurchases     = totalPurchases;
+            this.totalPayments      = totalPayments;
+            this.totalInterest      = totalInterest;
+            this.endingBalance      = endingBalance;
         }
     }
 
@@ -60,8 +75,7 @@ public class ChartController implements SimulationListener {
 
     /**
      * @param publisher       the publisher to subscribe to
-     * @param onDatasetsReady callback invoked on the EDT when datasets are ready;
-     *                        receives the full list of series to render
+     * @param onDatasetsReady callback invoked on the EDT when datasets are ready
      */
     public ChartController(SimulationResultPublisher publisher,
                             Consumer<List<ChartDataset>> onDatasetsReady) {
@@ -70,12 +84,6 @@ public class ChartController implements SimulationListener {
         publisher.addListener(this);
     }
 
-    /**
-     * Signals that the next batch of results should be accumulated and
-     * delivered together (compare mode) or singly (single-run mode).
-     *
-     * @param compareMode true to accumulate; false to deliver immediately
-     */
     public void setCompareMode(boolean compareMode) {
         this.compareMode = compareMode;
         if (!compareMode) pendingDatasets.clear();
@@ -90,7 +98,6 @@ public class ChartController implements SimulationListener {
         SwingUtilities.invokeLater(() -> {
             if (compareMode) {
                 pendingDatasets.add(dataset);
-                // The caller flushes via flushPendingDatasets() after all strategies finish
             } else {
                 pendingDatasets.clear();
                 pendingDatasets.add(dataset);
@@ -101,13 +108,11 @@ public class ChartController implements SimulationListener {
 
     @Override
     public void onSimulationError(String message) {
-        // Clear any partial compare-mode accumulation
         SwingUtilities.invokeLater(pendingDatasets::clear);
     }
 
     /**
      * In compare mode, delivers all accumulated datasets to the view at once.
-     * Call this after all strategies have finished running.
      */
     public void flushPendingDatasets() {
         SwingUtilities.invokeLater(() -> {
@@ -120,15 +125,6 @@ public class ChartController implements SimulationListener {
 
     // ─── Data conversion ─────────────────────────────────────────────────────
 
-    /**
-     * Converts a {@link SimulationResult} into a {@link ChartDataset}.
-     *
-     * <p>Daily balance data is used for the balance-over-time series;
-     * statement cycle data drives the monthly interest bar chart.
-     *
-     * @param result the completed simulation result
-     * @return chart-ready data
-     */
     private ChartDataset buildDataset(SimulationResult result) {
         List<DailyBalance> daily = result.getDailyBalances();
 
@@ -145,12 +141,19 @@ public class ChartController implements SimulationListener {
             cumulativeInterest[i] = runningInterest;
         }
 
-        // Monthly interest from statement cycles
+        // Per-cycle data for monthly charts
         List<StatementCycle> cycles = result.getStatementCycles();
-        double[] monthlyInterest    = new double[cycles.size()];
+        double[] monthlyInterest = new double[cycles.size()];
+        double[] monthlyBalances = new double[cycles.size()];
+        double[] monthlyPayments = new double[cycles.size()];
         for (int i = 0; i < cycles.size(); i++) {
             monthlyInterest[i] = cycles.get(i).getTotalInterest().doubleValue();
+            monthlyBalances[i] = cycles.get(i).getStatementBalance().doubleValue();
+            monthlyPayments[i] = cycles.get(i).getPaymentApplied().doubleValue();
         }
+
+        double endingBalance = monthlyBalances.length > 0
+                ? monthlyBalances[monthlyBalances.length - 1] : 0.0;
 
         return new ChartDataset(
                 result.getStrategyLabel(),
@@ -158,6 +161,12 @@ public class ChartController implements SimulationListener {
                 balances,
                 cumulativeInterest,
                 monthlyInterest,
-                result.getMonthsToPayoff());
+                result.getMonthsToPayoff(),
+                monthlyBalances,
+                monthlyPayments,
+                result.getTotalPurchases().doubleValue(),
+                result.getTotalPrincipalPaid().doubleValue(),
+                result.getTotalInterestPaid().doubleValue(),
+                endingBalance);
     }
 }

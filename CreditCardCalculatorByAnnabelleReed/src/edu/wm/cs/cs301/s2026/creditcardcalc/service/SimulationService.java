@@ -6,6 +6,7 @@ import edu.wm.cs.cs301.s2026.creditcardcalc.model.simulation.SimulationConfigura
 import edu.wm.cs.cs301.s2026.creditcardcalc.model.simulation.SimulationResult;
 import edu.wm.cs.cs301.s2026.creditcardcalc.model.statement.StatementCycle;
 import edu.wm.cs.cs301.s2026.creditcardcalc.model.statement.StatementCycleManager;
+import edu.wm.cs.cs301.s2026.creditcardcalc.model.transaction.Transaction;
 import edu.wm.cs.cs301.s2026.creditcardcalc.observer.SimulationResultPublisher;
 import edu.wm.cs.cs301.s2026.creditcardcalc.strategy.payment.PaymentStrategy;
 
@@ -76,6 +77,12 @@ public class SimulationService {
             PaymentStrategy paymentStrategy,
             SimulationConfiguration configuration) {
 
+        // Compute total purchases from the account's transaction history
+        BigDecimal totalPurchases = account.getTransactions().stream()
+                .filter(t -> t.getType() == Transaction.Type.PURCHASE)
+                .map(Transaction::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
         // Phase 1: compute full daily balance timeline
         List<DailyBalance> dailyBalances = calculator.calculate(
                 account,
@@ -127,7 +134,15 @@ public class SimulationService {
             totalPayments        = totalPayments.add(payment);
             carryForwardReduction = carryForwardReduction.add(payment);
 
-            paid.add(effectiveCycle);
+            // Rebuild with the final payment amount recorded
+            paid.add(new StatementCycle(
+                    cycle.getCycleStart(),
+                    cycle.getCycleEnd(),
+                    cycle.getDailyBalances(),
+                    effectiveBalance,
+                    cycle.getTotalInterest(),
+                    cycle.getMinimumPaymentDue(),
+                    payment));
 
             // Check if fully paid off
             if (effectiveBalance.subtract(payment).compareTo(BigDecimal.ZERO) <= 0) {
@@ -142,7 +157,8 @@ public class SimulationService {
                 paid,
                 totalInterest,
                 totalPayments,
-                monthsToPayoff);
+                monthsToPayoff,
+                totalPurchases);
     }
 
     /**

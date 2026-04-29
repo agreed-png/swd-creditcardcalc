@@ -28,9 +28,10 @@ public class StatementCycle {
     private final BigDecimal statementBalance;
     private final BigDecimal totalInterest;
     private final BigDecimal minimumPaymentDue;
-
+    private final BigDecimal paymentApplied;
+    
     /**
-     * Constructs a fully-computed StatementCycle.
+     * Constructs a fully-computed StatementCycle with a known payment amount.
      *
      * @param cycleStart        first day of the billing period
      * @param cycleEnd          last day of the billing period
@@ -38,6 +39,29 @@ public class StatementCycle {
      * @param statementBalance  closing balance on the last day of the cycle
      * @param totalInterest     total interest charged across this cycle
      * @param minimumPaymentDue calculated minimum payment due
+     * @param paymentApplied    payment amount applied at the end of this cycle
+     */
+    public StatementCycle(LocalDate cycleStart,
+                          LocalDate cycleEnd,
+                          List<DailyBalance> dailyBalances,
+                          BigDecimal statementBalance,
+                          BigDecimal totalInterest,
+                          BigDecimal minimumPaymentDue,
+                          BigDecimal paymentApplied) {
+        this.cycleStart        = Objects.requireNonNull(cycleStart);
+        this.cycleEnd          = Objects.requireNonNull(cycleEnd);
+        this.dailyBalances     = dailyBalances != null
+                ? Collections.unmodifiableList(new ArrayList<>(dailyBalances))
+                : Collections.emptyList();
+        this.statementBalance  = statementBalance  != null ? statementBalance  : BigDecimal.ZERO;
+        this.totalInterest     = totalInterest     != null ? totalInterest     : BigDecimal.ZERO;
+        this.minimumPaymentDue = minimumPaymentDue != null ? minimumPaymentDue : BigDecimal.ZERO;
+        this.paymentApplied    = paymentApplied    != null ? paymentApplied    : BigDecimal.ZERO;
+    }
+
+    /**
+     * Convenience overload used by {@link edu.wm.cs.cs301.s2026.creditcardcalc.model.statement.StatementCycleManager}
+     * when the payment is not yet known. {@code paymentApplied} defaults to zero.
      */
     public StatementCycle(LocalDate cycleStart,
                           LocalDate cycleEnd,
@@ -45,14 +69,8 @@ public class StatementCycle {
                           BigDecimal statementBalance,
                           BigDecimal totalInterest,
                           BigDecimal minimumPaymentDue) {
-        this.cycleStart       = Objects.requireNonNull(cycleStart);
-        this.cycleEnd         = Objects.requireNonNull(cycleEnd);
-        this.dailyBalances    = dailyBalances != null
-                ? Collections.unmodifiableList(new ArrayList<>(dailyBalances))
-                : Collections.emptyList();
-        this.statementBalance  = statementBalance  != null ? statementBalance  : BigDecimal.ZERO;
-        this.totalInterest     = totalInterest     != null ? totalInterest     : BigDecimal.ZERO;
-        this.minimumPaymentDue = minimumPaymentDue != null ? minimumPaymentDue : BigDecimal.ZERO;
+        this(cycleStart, cycleEnd, dailyBalances,
+             statementBalance, totalInterest, minimumPaymentDue, BigDecimal.ZERO);
     }
 
     /** @return first day of this billing cycle */
@@ -73,6 +91,9 @@ public class StatementCycle {
     /** @return minimum payment required by the due date */
     public BigDecimal getMinimumPaymentDue()  { return minimumPaymentDue; }
 
+    /** @return payment amount applied at the end of this billing cycle */
+    public BigDecimal getPaymentApplied()     { return paymentApplied; }
+    
     /**
      * Computes the average daily balance for this cycle.
      *
