@@ -148,7 +148,12 @@ public class ChartController implements SimulationListener {
         double[] monthlyPayments = new double[cycles.size()];
         for (int i = 0; i < cycles.size(); i++) {
             monthlyInterest[i] = cycles.get(i).getTotalInterest().doubleValue();
-            monthlyBalances[i] = cycles.get(i).getStatementBalance().doubleValue();
+            // Post-payment balance: what is actually owed after this cycle's payment.
+            // statementBalance is before payment, so subtract paymentApplied and clamp to 0.
+            monthlyBalances[i] = Math.max(0.0,
+                    cycles.get(i).getStatementBalance()
+                                 .subtract(cycles.get(i).getPaymentApplied())
+                                 .doubleValue());
             monthlyPayments[i] = cycles.get(i).getPaymentApplied().doubleValue();
         }
 
