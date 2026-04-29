@@ -169,13 +169,6 @@ public class SimulationService {
             if (cycleStart.isAfter(simEnd)) break;
             LocalDate effectiveCycleEnd = cycleEnd.isAfter(simEnd) ? simEnd : cycleEnd;
 
-            // If we have already paid off the balance, pad remaining days with zeros
-            if (carryBalance.compareTo(BigDecimal.ZERO) <= 0 && i > 0) {
-                padZeroBalances(allDailyBalances, cycleStart, effectiveCycleEnd);
-                cycleStart = effectiveCycleEnd.plusDays(1);
-                continue;
-            }
-
             // Step 1: compute daily balances for this cycle starting from carryBalance
             List<DailyBalance> cycleDailyBalances = calculator.calculate(
                     account, cycleStart, effectiveCycleEnd, carryBalance);
@@ -221,11 +214,16 @@ public class SimulationService {
             carryBalance = statementBalance.subtract(payment).max(BigDecimal.ZERO);
 
             if (carryBalance.compareTo(BigDecimal.ZERO) == 0) {
-                // Fully paid off — pad remaining simulation days with zeros
-                if (cycleEnd.isBefore(simEnd)) {
-                    padZeroBalances(allDailyBalances, effectiveCycleEnd.plusDays(1), simEnd);
+                boolean hasFuturePurchases = account.getTransactions().stream()
+                        .filter(t -> t.getType() == Transaction.Type.PURCHASE)
+                        .anyMatch(t -> t.getDate().isAfter(effectiveCycleEnd));
+                if (!hasFuturePurchases) {
+                    if (cycleEnd.isBefore(simEnd)) {
+                        padZeroBalances(allDailyBalances, effectiveCycleEnd.plusDays(1), simEnd);
+                    }
+                    break;
                 }
-                break;
+                // Future purchases exist — continue; next cycle starts from $0
             }
 
             cycleStart = effectiveCycleEnd.plusDays(1);
@@ -252,13 +250,13 @@ public class SimulationService {
         int effectiveDay = Math.min(dueDayOfMonth, simStart.lengthOfMonth());
         LocalDate cursor  = simStart.withDayOfMonth(effectiveDay);
         if (cursor.isBefore(simStart)) {
-            cursor = cursor.plusMonths(1)
-                     .withDayOfMonth(Math.min(dueDayOfMonth, cursor.plusMonths(1).lengthOfMonth()));
+        	LocalDate next = cursor.plusMonths(1);
+        	cursor = next.withDayOfMonth(Math.min(dueDayOfMonth, next.lengthOfMonth()));
         }
         while (!cursor.isAfter(simEnd)) {
             ends.add(cursor);
-            cursor = cursor.plusMonths(1)
-                     .withDayOfMonth(Math.min(dueDayOfMonth, cursor.plusMonths(1).lengthOfMonth()));
+            LocalDate next = cursor.plusMonths(1);
+            cursor = next.withDayOfMonth(Math.min(dueDayOfMonth, next.lengthOfMonth()));
         }
         // Always include simEnd as the last boundary
         if (ends.isEmpty() || !ends.get(ends.size() - 1).isEqual(simEnd)) {
