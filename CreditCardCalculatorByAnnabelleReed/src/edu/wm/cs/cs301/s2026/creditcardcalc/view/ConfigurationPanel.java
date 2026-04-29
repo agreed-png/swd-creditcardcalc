@@ -38,7 +38,6 @@ public class ConfigurationPanel extends JPanel {
 
     // ─── Simulation Parameter fields ──────────────────────────────────────────
     private final JTextField fixedAmountField = new JTextField("", 8);
-    private final JTextField endDateField     = new JTextField("2029-01-01", 10);
 
     private final JComboBox<PaymentStrategyType> paymentStrategyBox =
             new JComboBox<>(PaymentStrategyType.values());
@@ -99,10 +98,6 @@ public class ConfigurationPanel extends JPanel {
         return new BigDecimal(text);
     }
 
-    public LocalDate getEndDate() {
-        return LocalDate.parse(endDateField.getText().trim());
-    }
-
     public BigDecimal getFixedAmount() {
         String text = fixedAmountField.getText().trim();
         if (text.isEmpty()) return BigDecimal.ZERO;
@@ -127,7 +122,6 @@ public class ConfigurationPanel extends JPanel {
         minPaymentPctField.setEnabled(enabled);
         startingBalanceField.setEnabled(enabled);
         fixedAmountField.setEnabled(enabled && getSelectedPaymentStrategy() == PaymentStrategyType.FIXED_AMOUNT);
-        endDateField.setEnabled(enabled);
         paymentStrategyBox.setEnabled(enabled);
         runButton.setEnabled(enabled);
         compareButton.setEnabled(enabled);
@@ -169,9 +163,6 @@ public class ConfigurationPanel extends JPanel {
 
         panel.add(new JLabel("Fixed amount ($):"));
         panel.add(fixedAmountField);
-
-        panel.add(new JLabel("End date (yyyy-MM-dd):"));
-        panel.add(endDateField);
 
         return panel;
     }

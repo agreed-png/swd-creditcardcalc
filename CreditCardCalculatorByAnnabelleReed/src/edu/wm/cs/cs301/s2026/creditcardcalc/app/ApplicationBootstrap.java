@@ -129,7 +129,6 @@ public class ApplicationBootstrap {
             chartController.setCompareMode(false);
             simulationController.onViewHistorical(
                     configPanel.getBillingCycleStartDate(),
-                    configPanel.getEndDate(),
                     InterestStrategyType.DAILY_COMPOUNDING,
                     mainFrame);
         });
@@ -171,7 +170,6 @@ public class ApplicationBootstrap {
                     InterestStrategyType.DAILY_COMPOUNDING,
                     configPanel.getFixedAmount(),
                     configPanel.getBillingCycleStartDate(),
-                    configPanel.getEndDate(),
                     mainFrame);
         });
 
@@ -203,7 +201,6 @@ public class ApplicationBootstrap {
                             edu.wm.cs.cs301.s2026.creditcardcalc.strategy.payment.PaymentStrategyType.values()),
                     InterestStrategyType.DAILY_COMPOUNDING,
                     configPanel.getBillingCycleStartDate(),
-                    configPanel.getEndDate(),
                     mainFrame,
                     chartController::flushPendingDatasets);  // Bug 1 fix: deliver datasets to chart
         });
@@ -295,7 +292,7 @@ public class ApplicationBootstrap {
         java.math.BigDecimal startBal = panel.getStartingBalance();
         if (startBal.compareTo(java.math.BigDecimal.ZERO) > 0)
             sb.append(String.format("  Starting balance:     $%,.2f%n", startBal));
-        sb.append(String.format("  Simulation end date:  %s%n%n", panel.getEndDate()));
+        sb.append("\n");
 
         sb.append("Click OK to compute historical results.");
         return sb.toString();

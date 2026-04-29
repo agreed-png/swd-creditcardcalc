@@ -42,12 +42,6 @@ public class SimulationController implements SimulationListener {
     /** Set by MainController after a successful CSV load. */
     private Account currentAccount;
 
-    /**
-     * @param simulationService the facade that runs calculations
-     * @param publisher         used to register this controller as an observer
-     * @param strategyFactory   creates strategy instances from UI enum values
-     * @param stateContext      manages state transitions around simulation lifecycle
-     */
     public SimulationController(SimulationService simulationService,
                                   SimulationResultPublisher publisher,
                                   StrategyFactory strategyFactory,
@@ -57,7 +51,6 @@ public class SimulationController implements SimulationListener {
         this.strategyFactory   = Objects.requireNonNull(strategyFactory);
         this.stateContext      = Objects.requireNonNull(stateContext);
 
-        // Register for lifecycle transitions
         publisher.addListener(this);
     }
 
@@ -65,11 +58,9 @@ public class SimulationController implements SimulationListener {
 
     /**
      * Runs the Historical View — replays the CSV transactions exactly as they
-     * occurred, including real payment rows. No what-if strategy is applied.
-     * This corresponds to step 7–8 in the Use Case.
+     * occurred. End date is derived from the last transaction in the CSV.
      */
     public void onViewHistorical(LocalDate startDate,
-                                  LocalDate endDate,
                                   InterestStrategyType interestType,
                                   java.awt.Component parentComponent) {
         if (!stateContext.canRunSimulation()) {
@@ -78,16 +69,14 @@ public class SimulationController implements SimulationListener {
         }
         try {
             SimulationConfiguration config = new SimulationConfigurationBuilder()
-                    .startDate(startDate)
-                    .endDate(endDate)
-                    // NoPaymentStrategy is a safe placeholder — Phase 3 payments are
-                    // irrelevant in historical mode because CSV payments drive the balance.
+                    .startDate(earliestTransactionDate(startDate))
+                    .endDate(latestTransactionDate(startDate))
                     .addPaymentStrategy(new edu.wm.cs.cs301.s2026.creditcardcalc.strategy.payment.NoPaymentStrategy() {
                         @Override public String getDisplayName() { return "Historical"; }
                     })
                     .interestStrategy(strategyFactory.createInterestStrategy(interestType))
                     .compareMode(false)
-                    .historicalMode(true)   // Historical: include CSV payment rows
+                    .historicalMode(true)
                     .build();
 
             stateContext.transitionToSimulationRunning();
@@ -110,36 +99,33 @@ public class SimulationController implements SimulationListener {
     }
 
     /**
-     * Runs a single simulation for the given strategy type.
-     *
-     * @param paymentType     the payment strategy selected by the user
-     * @param interestType    the interest algorithm selected by the user
-     * @param fixedAmount     required when paymentType == FIXED_AMOUNT; null otherwise
-     * @param startDate       simulation start date
-     * @param endDate         simulation end date
-     * @param parentComponent Swing parent for error dialogs
+     * Runs a single what-if simulation for the given strategy type.
+     * End date is computed as 50 years from the CSV start (matches MAX_CYCLES cap),
+     * so the simulation always runs until payoff.
      */
     public void onRunSimulation(PaymentStrategyType paymentType,
                                  InterestStrategyType interestType,
                                  BigDecimal fixedAmount,
                                  LocalDate startDate,
-                                 LocalDate endDate,
                                  java.awt.Component parentComponent) {
         if (!stateContext.canRunSimulation()) {
             showError(parentComponent, "Please load a CSV and configure the simulation first.");
             return;
         }
 
+        // What-if runs until payoff; cap at 50 years to match MAX_CYCLES in SimulationService
+        LocalDate whatIfEndDate = earliestTransactionDate(startDate).plusYears(50);
+
         try {
             SimulationConfiguration config = new SimulationConfigurationBuilder()
-                    .startDate(startDate)
-                    .endDate(endDate)
+                    .startDate(earliestTransactionDate(startDate))
+                    .endDate(whatIfEndDate)
                     .addPaymentStrategy(
                             strategyFactory.createPaymentStrategy(paymentType, fixedAmount))
                     .interestStrategy(
                             strategyFactory.createInterestStrategy(interestType))
                     .compareMode(false)
-                    .historicalMode(false)   // What-if: CSV payments ignored, strategy drives payments
+                    .historicalMode(false)
                     .build();
 
             stateContext.transitionToSimulationRunning();
@@ -147,7 +133,6 @@ public class SimulationController implements SimulationListener {
             RunSimulationCommand cmd = new RunSimulationCommand(
                     currentAccount, config, simulationService);
 
-            // Run on a background thread to keep the UI responsive
             SwingWorker<Void, Void> worker = new SwingWorker<>() {
                 @Override protected Void doInBackground() throws Exception {
                     cmd.execute();
@@ -169,18 +154,12 @@ public class SimulationController implements SimulationListener {
     }
 
     /**
-     * Runs all provided strategies in compare mode so the chart overlays them.
-     *
-     * @param paymentTypes    the payment strategies to compare
-     * @param interestType    the interest algorithm to use for all runs
-     * @param startDate       simulation start date
-     * @param endDate         simulation end date
-     * @param parentComponent Swing parent for error dialogs
+     * Runs all provided strategies in compare mode.
+     * End date is computed as 50 years from the CSV start (matches MAX_CYCLES cap).
      */
     public void onCompareStrategies(List<PaymentStrategyType> paymentTypes,
                                      InterestStrategyType interestType,
                                      LocalDate startDate,
-                                     LocalDate endDate,
                                      java.awt.Component parentComponent,
                                      Runnable onComplete) {
         if (!stateContext.canCompare()) {
@@ -188,21 +167,20 @@ public class SimulationController implements SimulationListener {
             return;
         }
 
+        // What-if runs until payoff; cap at 50 years to match MAX_CYCLES in SimulationService
+        LocalDate whatIfEndDate = earliestTransactionDate(startDate).plusYears(50);
+
         try {
             List<PaymentStrategy> strategies = new ArrayList<>();
             for (PaymentStrategyType type : paymentTypes) {
-                // Bug 2 fix: FIXED_AMOUNT requires a user-supplied dollar amount,
-                // so it cannot be included in a general "compare all" run where
-                // no amount has been chosen. Skip it here; users can run it
-                // individually via the Run Simulation button with a fixed amount set.
                 if (type == PaymentStrategyType.FIXED_AMOUNT) continue;
                 strategies.add(strategyFactory.createPaymentStrategy(type, null));
             }
 
             SimulationConfiguration baseConfig = new SimulationConfigurationBuilder()
-                    .startDate(startDate)
-                    .endDate(endDate)
-                    .addPaymentStrategy(strategies.get(0))   // required by builder validation
+                    .startDate(earliestTransactionDate(startDate))
+                    .endDate(whatIfEndDate)
+                    .addPaymentStrategy(strategies.get(0))
                     .interestStrategy(strategyFactory.createInterestStrategy(interestType))
                     .compareMode(true)
                     .build();
@@ -220,8 +198,6 @@ public class SimulationController implements SimulationListener {
                 @Override protected void done() {
                     try {
                         get();
-                        // Deliver all accumulated datasets to the chart view now
-                        // that every strategy has finished running.
                         if (onComplete != null) onComplete.run();
                     } catch (Exception e) {
                         showError(parentComponent, "Comparison error: " + e.getMessage());
@@ -246,7 +222,6 @@ public class SimulationController implements SimulationListener {
     @Override
     public void onSimulationComplete(
             edu.wm.cs.cs301.s2026.creditcardcalc.model.simulation.SimulationResult result) {
-        // Must update Swing components on the EDT
         SwingUtilities.invokeLater(stateContext::transitionToResultsAvailable);
     }
 
@@ -255,9 +230,36 @@ public class SimulationController implements SimulationListener {
         SwingUtilities.invokeLater(stateContext::transitionToConfigured);
     }
 
-    // ─── Helper ──────────────────────────────────────────────────────────────
+    // ─── Helpers ─────────────────────────────────────────────────────────────
 
     private void showError(java.awt.Component parent, String message) {
         JOptionPane.showMessageDialog(parent, message, "Error", JOptionPane.ERROR_MESSAGE);
+    }
+
+    /**
+     * Returns the date of the earliest transaction in the loaded account,
+     * falling back to {@code configured} if no account is loaded yet.
+     */
+    private LocalDate earliestTransactionDate(LocalDate configured) {
+        if (currentAccount == null || currentAccount.getTransactions().isEmpty())
+            return configured;
+        return currentAccount.getTransactions().stream()
+                .map(t -> t.getDate())
+                .min(LocalDate::compareTo)
+                .orElse(configured);
+    }
+
+    /**
+     * Returns the date of the latest transaction in the loaded account,
+     * falling back to {@code configured} if no account is loaded yet.
+     * Used as the natural end date for the Historical View.
+     */
+    private LocalDate latestTransactionDate(LocalDate configured) {
+        if (currentAccount == null || currentAccount.getTransactions().isEmpty())
+            return configured;
+        return currentAccount.getTransactions().stream()
+                .map(t -> t.getDate())
+                .max(LocalDate::compareTo)
+                .orElse(configured);
     }
 }
