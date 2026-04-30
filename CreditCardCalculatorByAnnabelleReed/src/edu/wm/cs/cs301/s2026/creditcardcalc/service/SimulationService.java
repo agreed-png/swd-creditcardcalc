@@ -11,6 +11,7 @@ import edu.wm.cs.cs301.s2026.creditcardcalc.observer.SimulationResultPublisher;
 import edu.wm.cs.cs301.s2026.creditcardcalc.strategy.payment.PaymentStrategy;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -184,7 +185,7 @@ public class SimulationService {
                     ? carryBalance
                     : cycleDailyBalances.get(cycleDailyBalances.size() - 1).getClosingBalance();
 
-            BigDecimal minPayment = calculateMinimumPayment(statementBalance, account.getConfiguration());
+            BigDecimal minPayment = calculateMinimumPayment(statementBalance, cycleInterest, account.getConfiguration());
 
             StatementCycle cycle = new StatementCycle(
                     cycleStart, effectiveCycleEnd,
@@ -270,15 +271,19 @@ public class SimulationService {
      * Mirrors the logic in StatementCycleManager so the iterative simulator
      * produces consistent minimum-payment figures without needing to call that class.
      */
-    private BigDecimal calculateMinimumPayment(BigDecimal statementBalance,
+    private BigDecimal calculateMinimumPayment(BigDecimal statementBalance, 
+    										   BigDecimal cycleInterest,
                                                edu.wm.cs.cs301.s2026.creditcardcalc.model.account.AccountConfiguration config) {
         if (statementBalance.compareTo(BigDecimal.ZERO) <= 0) return BigDecimal.ZERO;
         BigDecimal floor   = config.getMinimumPaymentFloor();
+        BigDecimal optionII = statementBalance.multiply(config.getMinimumPaymentPercent());   
+        BigDecimal optionIII = statementBalance.multiply(new BigDecimal("0.01")).add(cycleInterest);                  
         if (statementBalance.compareTo(floor) <= 0) return statementBalance;
-        BigDecimal percent = statementBalance
-                .multiply(config.getMinimumPaymentPercent())
-                .setScale(2, java.math.RoundingMode.HALF_UP);
-        return percent.max(floor);
+        BigDecimal minimum = floor.max(optionII).max(optionIII);
+        // Round UP to next whole dollar
+        minimum = minimum.setScale(0, RoundingMode.CEILING);
+        // Cap at full balance, never exceed what's owed
+        return minimum.min(statementBalance);
     }
 
     /**

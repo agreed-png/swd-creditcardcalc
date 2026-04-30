@@ -71,7 +71,7 @@ public class StatementCycleManager {
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
 
                 BigDecimal statementBalance = window.get(window.size() - 1).getClosingBalance();
-                BigDecimal minPayment       = calculateMinimumPayment(statementBalance);
+                BigDecimal minPayment       = calculateMinimumPayment(statementBalance, totalInterest);
 
                 cycles.add(new StatementCycle(
                         cycleStart, actualEnd, window,
@@ -107,18 +107,22 @@ public class StatementCycleManager {
      * @param statementBalance the closing balance for the statement
      * @return the minimum payment amount
      */
-    private BigDecimal calculateMinimumPayment(BigDecimal statementBalance) {
-        if (statementBalance.compareTo(BigDecimal.ZERO) <= 0) return BigDecimal.ZERO;
-
-        BigDecimal percentPayment = statementBalance
-                .multiply(config.getMinimumPaymentPercent())
-                .setScale(2, RoundingMode.HALF_UP);
-
-        BigDecimal floor = config.getMinimumPaymentFloor();
-
-        // If balance is less than floor, the balance itself is due
-        if (statementBalance.compareTo(floor) <= 0) return statementBalance;
-
-        return percentPayment.max(floor);
-    }
+    private BigDecimal calculateMinimumPayment(BigDecimal statementBalance,
+            BigDecimal cycleInterest) {
+    	if (statementBalance.compareTo(BigDecimal.ZERO) <= 0) 
+    		return BigDecimal.ZERO;
+    	BigDecimal floor     = config.getMinimumPaymentFloor();          // $30
+    	// If balance is at or below the floor, the full balance is due
+    	if (statementBalance.compareTo(floor) <= 0)
+    		return statementBalance;
+    	BigDecimal optionII  = statementBalance.multiply(config.getMinimumPaymentPercent());  // 3.5% × balance
+    	BigDecimal optionIII = statementBalance.multiply(new BigDecimal("0.01")).add(cycleInterest);   // 1% × balance + interest
+    	BigDecimal minimum = floor.max(optionII).max(optionIII);
+    	
+    	// Synchrony: round UP to next highest whole dollar
+    	minimum = minimum.setScale(0, RoundingMode.CEILING);
+    	
+    	// Never more than the full balance
+    	return minimum.min(statementBalance);
+}
 }
