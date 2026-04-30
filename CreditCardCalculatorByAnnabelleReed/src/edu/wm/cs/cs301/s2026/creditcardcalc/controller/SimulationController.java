@@ -3,7 +3,6 @@ package edu.wm.cs.cs301.s2026.creditcardcalc.controller;
 import edu.wm.cs.cs301.s2026.creditcardcalc.model.simulation.*;
 import edu.wm.cs.cs301.s2026.creditcardcalc.builder.SimulationConfigurationBuilder;
 import edu.wm.cs.cs301.s2026.creditcardcalc.command.CommandException;
-import edu.wm.cs.cs301.s2026.creditcardcalc.command.CompareStrategiesCommand;
 import edu.wm.cs.cs301.s2026.creditcardcalc.command.RunSimulationCommand;
 import edu.wm.cs.cs301.s2026.creditcardcalc.factory.StrategyFactory;
 import edu.wm.cs.cs301.s2026.creditcardcalc.model.account.Account;
@@ -152,61 +151,86 @@ public class SimulationController implements SimulationListener {
             showError(parentComponent, "Configuration error: " + e.getMessage());
         }
     }
-
+    
     /**
-     * Runs all provided strategies in compare mode.
-     * End date is computed as 50 years from the CSV start (matches MAX_CYCLES cap).
+     * Runs the Historical View and the selected what-if strategy back-to-back
+     * on a single background thread, accumulating both results so the chart
+     * can display them as overlapping series.
+     *
+     * <p>This implements Steps 10–11 of the Use Case: after the user selects a
+     * payment strategy (Step 9), the system recalculates (Step 10) and displays
+     * the comparison view (Step 11) — actual vs simulated balance trajectories,
+     * total interest, total payments, and payoff duration side by side.
+     *
+     * <p>The caller is responsible for setting compare mode on the ChartController
+     * before invoking this method, and passing {@code chartController::flushPendingDatasets}
+     * as {@code onAllComplete}.
+     *
+     * @param paymentType     the what-if payment strategy the user selected
+     * @param interestType    the interest algorithm to use for both runs
+     * @param fixedAmount     required when paymentType == FIXED_AMOUNT; null otherwise
+     * @param startDate       fallback start date if no account is loaded
+     * @param parentComponent Swing parent for error dialogs
+     * @param onAllComplete   called on the EDT after both simulations finish
      */
-    public void onCompareStrategies(List<PaymentStrategyType> paymentTypes,
-                                     InterestStrategyType interestType,
-                                     LocalDate startDate,
-                                     BigDecimal fixedAmount,
-                                     java.awt.Component parentComponent,
-                                     Runnable onComplete) {
-        if (!stateContext.canCompare()) {
-            showError(parentComponent, "Cannot compare strategies in the current state.");
+    public void onRunComparison(PaymentStrategyType paymentType,
+                                 InterestStrategyType interestType,
+                                 BigDecimal fixedAmount,
+                                 LocalDate startDate,
+                                 java.awt.Component parentComponent,
+                                 Runnable onAllComplete) {
+        if (!stateContext.canRunSimulation()) {
+            showError(parentComponent, "Please load a CSV file first.");
             return;
         }
 
-        // What-if runs until payoff; cap at 50 years to match MAX_CYCLES in SimulationService
-        LocalDate whatIfEndDate = earliestTransactionDate(startDate).plusYears(50);
+        LocalDate csvStart  = earliestTransactionDate(startDate);
+        LocalDate csvEnd    = latestTransactionDate(startDate);
+        LocalDate whatIfEnd = csvStart.plusYears(50);
 
         try {
-            List<PaymentStrategy> strategies = new ArrayList<>();
-            for (PaymentStrategyType type : paymentTypes) {
-                // NO_PAYMENT is an internal implementation detail for historical mode — never compare it
-                if (type == PaymentStrategyType.NO_PAYMENT) continue;
-                // FIXED_AMOUNT requires a dollar value; skip silently if none was provided
-                if (type == PaymentStrategyType.FIXED_AMOUNT) {
-                    if (fixedAmount == null || fixedAmount.compareTo(BigDecimal.ZERO) <= 0) continue;
-                    strategies.add(strategyFactory.createPaymentStrategy(type, fixedAmount));
-                    continue;
-                }
-                strategies.add(strategyFactory.createPaymentStrategy(type, null));
-            }
-
-            SimulationConfiguration baseConfig = new SimulationConfigurationBuilder()
-                    .startDate(earliestTransactionDate(startDate))
-                    .endDate(whatIfEndDate)
-                    .addPaymentStrategy(strategies.get(0))
+            // Historical — replays actual CSV transactions over the CSV date range
+            SimulationConfiguration historicalConfig = new SimulationConfigurationBuilder()
+                    .startDate(csvStart)
+                    .endDate(csvEnd)
+                    .addPaymentStrategy(
+                            new edu.wm.cs.cs301.s2026.creditcardcalc.strategy.payment.NoPaymentStrategy() {
+                                @Override public String getDisplayName() { return "Historical (Actual)"; }
+                            })
                     .interestStrategy(strategyFactory.createInterestStrategy(interestType))
-                    .compareMode(true)
+                    .compareMode(false)
+                    .historicalMode(true)
+                    .build();
+
+            // What-if — applies the chosen strategy, running until payoff (50-year cap)
+            SimulationConfiguration whatIfConfig = new SimulationConfigurationBuilder()
+                    .startDate(csvStart)
+                    .endDate(whatIfEnd)
+                    .addPaymentStrategy(
+                            strategyFactory.createPaymentStrategy(paymentType, fixedAmount))
+                    .interestStrategy(strategyFactory.createInterestStrategy(interestType))
+                    .compareMode(false)
+                    .historicalMode(false)
                     .build();
 
             stateContext.transitionToSimulationRunning();
 
-            CompareStrategiesCommand cmd = new CompareStrategiesCommand(
-                    currentAccount, baseConfig, strategies, simulationService);
+            RunSimulationCommand historicalCmd = new RunSimulationCommand(
+                    currentAccount, historicalConfig, simulationService);
+            RunSimulationCommand whatIfCmd = new RunSimulationCommand(
+                    currentAccount, whatIfConfig, simulationService);
 
             SwingWorker<Void, Void> worker = new SwingWorker<>() {
                 @Override protected Void doInBackground() throws Exception {
-                    cmd.execute();
+                    historicalCmd.execute(); // publishes Historical (Actual) result
+                    whatIfCmd.execute();     // publishes what-if strategy result
                     return null;
                 }
                 @Override protected void done() {
                     try {
                         get();
-                        if (onComplete != null) onComplete.run();
+                        // Both results are now in pendingDatasets — deliver them all at once
+                        if (onAllComplete != null) onAllComplete.run();
                     } catch (Exception e) {
                         showError(parentComponent, "Comparison error: " + e.getMessage());
                         stateContext.transitionToConfigured();
@@ -215,7 +239,7 @@ public class SimulationController implements SimulationListener {
             };
             worker.execute();
 
-        } catch (Exception e) {
+        } catch (IllegalStateException | IllegalArgumentException e) {
             showError(parentComponent, "Configuration error: " + e.getMessage());
         }
     }

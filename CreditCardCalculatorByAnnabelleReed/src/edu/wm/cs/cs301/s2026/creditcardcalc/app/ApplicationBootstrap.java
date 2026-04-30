@@ -164,47 +164,17 @@ public class ApplicationBootstrap {
                 return;
             }
             
-            chartController.setCompareMode(false);
-            simulationController.onRunSimulation(
-                    configPanel.getSelectedPaymentStrategy(),
-                    InterestStrategyType.DAILY_COMPOUNDING,
-                    configPanel.getFixedAmount(),
-                    configPanel.getBillingCycleStartDate(),
-                    mainFrame);
-        });
-
-        // Compare All Strategies button
-        configPanel.getCompareButton().addActionListener(e -> {
-            if (!stateContext.canCompare()) {
-                JOptionPane.showMessageDialog(mainFrame,
-                        "Please load a CSV file first.",
-                        "No Data", JOptionPane.WARNING_MESSAGE);
-                return;
-            }
-            try {
-                AccountConfiguration cfg = buildConfigFromPanel(configPanel);
-                Account account = mainController.getCurrentAccount();
-                if (account != null) {
-                    account.setConfiguration(cfg);
-                    injectStartingBalance(account, configPanel);
-                }
-            } catch (NumberFormatException | java.time.format.DateTimeParseException ex) {
-                JOptionPane.showMessageDialog(mainFrame,
-                        "Invalid input: " + ex.getMessage(),
-                        "Input Error", JOptionPane.ERROR_MESSAGE);
-                return;
-            }
-
+            // Steps 10–11: run historical + what-if together so the chart
+            // shows actual vs simulated as overlapping series (comparison view).
             chartController.setCompareMode(true);
-            simulationController.onCompareStrategies(
-                    java.util.Arrays.asList(
-                            edu.wm.cs.cs301.s2026.creditcardcalc.strategy.payment.PaymentStrategyType.values()),
-                    InterestStrategyType.DAILY_COMPOUNDING,
-                    configPanel.getBillingCycleStartDate(),
-                    configPanel.getFixedAmount(),
-                    mainFrame,
-                    chartController::flushPendingDatasets);  // Bug 1 fix: deliver datasets to chart
-        });
+            simulationController.onRunComparison(
+                 configPanel.getSelectedPaymentStrategy(),
+                 InterestStrategyType.DAILY_COMPOUNDING,
+                 configPanel.getFixedAmount(),
+                 configPanel.getBillingCycleStartDate(),
+                 mainFrame,
+                 chartController::flushPendingDatasets);
+        });        
 
         new javax.swing.Timer(500,
                 ev -> mainFrame.setStatus(stateContext.getStatusLabel())).start();

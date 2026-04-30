@@ -47,7 +47,6 @@ public class ConfigurationPanel extends JPanel {
     			});
 
     private final JButton runButton        = new JButton("Run Simulation");
-    private final JButton compareButton    = new JButton("Compare All Strategies");
     private final JButton historicalButton = new JButton("View Historical");
 
     /**
@@ -113,7 +112,6 @@ public class ConfigurationPanel extends JPanel {
     }
 
     public JButton getRunButton()        { return runButton; }
-    public JButton getCompareButton()    { return compareButton; }
     public JButton getHistoricalButton() { return historicalButton; }
 
     // ─── Enable / disable ─────────────────────────────────────────────────────
@@ -128,7 +126,6 @@ public class ConfigurationPanel extends JPanel {
         fixedAmountField.setEnabled(enabled && getSelectedPaymentStrategy() == PaymentStrategyType.FIXED_AMOUNT);
         paymentStrategyBox.setEnabled(enabled);
         runButton.setEnabled(enabled);
-        compareButton.setEnabled(enabled);
     }
 
     // ─── Layout helpers ───────────────────────────────────────────────────────
@@ -172,24 +169,10 @@ public class ConfigurationPanel extends JPanel {
     }
 
     private JPanel buildButtonPanel() {
-        // GridLayout(2,1) stacks the groups vertically so they always fit
-        // regardless of how narrow the left panel is.
-        JPanel panel = new JPanel(new GridLayout(2, 1, 0, 4));
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
         panel.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
-
-        // Historical group — replays CSV transactions exactly as they occurred
-        JPanel historicalGroup = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        historicalGroup.setBorder(new TitledBorder("Historical"));
-        historicalGroup.add(historicalButton);
-
-        // What-If group — applies a payment strategy to project future outcomes
-        JPanel whatIfGroup = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        whatIfGroup.setBorder(new TitledBorder("What-If"));
-        whatIfGroup.add(compareButton);
-        whatIfGroup.add(runButton);
-
-        panel.add(historicalGroup);
-        panel.add(whatIfGroup);
+        panel.add(historicalButton);
+        panel.add(runButton);
         return panel;
     }
 

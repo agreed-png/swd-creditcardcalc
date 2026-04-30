@@ -86,7 +86,7 @@ public class ChartController implements SimulationListener {
 
     public void setCompareMode(boolean compareMode) {
         this.compareMode = compareMode;
-        if (!compareMode) pendingDatasets.clear();
+        pendingDatasets.clear(); // always reset on any mode change
     }
 
     // ─── SimulationListener ───────────────────────────────────────────────────
