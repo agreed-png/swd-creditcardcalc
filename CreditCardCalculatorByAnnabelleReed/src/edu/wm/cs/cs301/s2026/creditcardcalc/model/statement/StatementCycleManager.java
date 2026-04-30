@@ -102,7 +102,8 @@ public class StatementCycleManager {
     /**
      * Computes the minimum payment for a given statement balance.
      *
-     * <p>Formula: {@code max( balance × percent, floor )}
+     * <p>Formula: {@code max( floor, balance × 3.5%, balance × 1% + cycleInterest )}
+     * rounded up to the next whole dollar, capped at the new balance.
      *
      * @param statementBalance the closing balance for the statement
      * @return the minimum payment amount
