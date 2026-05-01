@@ -130,23 +130,7 @@ public abstract class AbstractInterestCalculator {
                     ? BigDecimal.ZERO
                     : computeCompoundInterest(balanceAfterTx, config, (int) gapDays);
 
-            // Step 3: Fill in a DailyBalance for every calendar day in the gap
-            BigDecimal dailyInterest = gapDays > 0
-                    ? interestForGap.divide(BigDecimal.valueOf(gapDays), 6, RoundingMode.HALF_UP)
-                    : BigDecimal.ZERO;
-
-            for (long d = 0; d < gapDays; d++) {
-                LocalDate day = eventDate.plusDays(d);
-                BigDecimal openingForDay = balanceAfterTx.add(
-                        dailyInterest.multiply(BigDecimal.valueOf(d)));
-                BigDecimal closingForDay = openingForDay.add(dailyInterest);
-
-                results.add(recordDailyResult(day,
-                        d == 0 ? runningBalance : openingForDay,
-                        closingForDay,
-                        dailyInterest,
-                        BigDecimal.ZERO));
-            }
+            appendDailyBalancesForGap(eventDate, gapDays, runningBalance, balanceAfterTx, interestForGap, results);
 
             runningBalance = balanceAfterTx.add(interestForGap);
         }
@@ -155,7 +139,6 @@ public abstract class AbstractInterestCalculator {
     }
 
 	
-
     // ─── Template steps (overridable) ─────────────────────────────────────────
 
     /**
@@ -270,4 +253,29 @@ public abstract class AbstractInterestCalculator {
         }
 		return suppressInterestUntil;
 	}	
+    
+    /**
+     * Appends one {@link DailyBalance} record per calendar day in the gap
+     * between two event dates, distributing the total gap interest evenly
+     * across each day.
+     */
+    private void appendDailyBalancesForGap(LocalDate eventDate, long gapDays, BigDecimal runningBalance,
+			BigDecimal balanceAfterTx, BigDecimal interestForGap, List<DailyBalance> results) {
+		BigDecimal dailyInterest = gapDays > 0
+		        ? interestForGap.divide(BigDecimal.valueOf(gapDays), 6, RoundingMode.HALF_UP)
+		        : BigDecimal.ZERO;
+
+		for (long d = 0; d < gapDays; d++) {
+		    LocalDate day = eventDate.plusDays(d);
+		    BigDecimal openingForDay = balanceAfterTx.add(
+		            dailyInterest.multiply(BigDecimal.valueOf(d)));
+		    BigDecimal closingForDay = openingForDay.add(dailyInterest);
+
+		    results.add(recordDailyResult(day,
+		            d == 0 ? runningBalance : openingForDay,
+		            closingForDay,
+		            dailyInterest,
+		            BigDecimal.ZERO));
+		}
+	}
 }
