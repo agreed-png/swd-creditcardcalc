@@ -64,8 +64,11 @@ public class Account {
             transactions.add(new Transaction(
                     date, "Balance", amount, Transaction.Type.PURCHASE, "Opening balance"));
         } else {
-            // Field is blank — remove any previously injected balance and leave the CSV alone.
-            transactions.removeIf(t -> "Opening balance".equals(t.getDescription()));
+            // User entered $0 or left blank — remove ALL opening-balance transactions
+            // (both CSV "Balance" rows and previously injected ones) so the account
+            // truly starts from $0.
+            transactions.removeIf(t -> t.getCategory().equalsIgnoreCase("Balance")
+                                    || "Opening balance".equals(t.getDescription()));
         }
     }
     
