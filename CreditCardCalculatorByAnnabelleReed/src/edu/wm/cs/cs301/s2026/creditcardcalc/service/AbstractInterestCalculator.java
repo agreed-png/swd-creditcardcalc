@@ -109,6 +109,34 @@ public abstract class AbstractInterestCalculator {
         // the next gracePeriodDays days.
         LocalDate suppressInterestUntil = null;
 
+        // If the starting balance is genuinely $0, the grace period is already in
+        // effect — new purchases are interest-free provided they are paid in full
+        // by the due date.  Without this, the first purchase event raises the
+        // balance above $0 before the in-loop check can fire, so the grace period
+        // is never activated and a small interest residual compounds indefinitely.
+        //
+        // The extra guard (!hasOpeningBalanceTx) is critical: for $1/$1000/$4000
+        // scenarios the opening balance is encoded as a "Balance" transaction on
+        // startDate, not as the startingBalance parameter (which is always $0 in
+        // historical mode).  If that transaction exists we must NOT activate the
+        // grace period — the account carries real debt from day one.
+        boolean hasOpeningBalanceTx = byDate.getOrDefault(startDate, List.of())
+                .stream()
+                .anyMatch(t -> t.getCategory().equalsIgnoreCase("Balance"));
+
+        if (runningBalance.compareTo(BigDecimal.ZERO) == 0
+                && gracePeriodDays > 0
+                && !hasOpeningBalanceTx) {
+            int due = config.getDueDayOfMonth();
+            LocalDate cycleEnd = startDate.withDayOfMonth(
+                    Math.min(due, startDate.lengthOfMonth()));
+            if (!cycleEnd.isAfter(startDate)) {
+                LocalDate next = cycleEnd.plusMonths(1);
+                cycleEnd = next.withDayOfMonth(Math.min(due, next.lengthOfMonth()));
+            }
+            suppressInterestUntil = cycleEnd.plusDays(gracePeriodDays);
+        }
+
         LocalDate[] dates = eventDates.toArray(new LocalDate[0]);
 
         for (int i = 0; i < dates.length; i++) {

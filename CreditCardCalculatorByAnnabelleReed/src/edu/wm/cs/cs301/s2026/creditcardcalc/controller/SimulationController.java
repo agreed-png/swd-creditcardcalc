@@ -69,7 +69,8 @@ public class SimulationController implements SimulationListener {
         try {
             SimulationConfiguration config = new SimulationConfigurationBuilder()
                     .startDate(earliestTransactionDate(startDate))
-                    .endDate(latestTransactionDate(startDate))
+                    .endDate(latestTransactionDate(startDate)
+                    .withDayOfMonth(latestTransactionDate(startDate).lengthOfMonth()))
                     .addPaymentStrategy(new edu.wm.cs.cs301.s2026.creditcardcalc.strategy.payment.NoPaymentStrategy() {
                         @Override public String getDisplayName() { return "Historical"; }
                     })
