@@ -57,8 +57,8 @@ public class AccountConfiguration {
                 ? minimumPaymentFloor : new BigDecimal("30.00");
         this.creditLimit           = creditLimit != null ? creditLimit : new BigDecimal("5000.00");
         this.gracePeriodDays       = gracePeriodDays >= 0 ? gracePeriodDays : 0;
-        this.dueDayOfMonth         = (dueDayOfMonth >= 1 && dueDayOfMonth <= 28)
-                ? dueDayOfMonth : 20;
+        this.dueDayOfMonth         = (dueDayOfMonth >= 1 && dueDayOfMonth <= 31)
+                ? dueDayOfMonth : 31;
     }
 
     /**
