@@ -121,9 +121,16 @@ public abstract class AbstractInterestCalculator {
             List<Transaction> todaysTx = byDate.getOrDefault(eventDate, List.of());
             BigDecimal balanceAfterTx = applyTransactions(runningBalance, todaysTx);
 
-            // If the balance just hit $0, start a grace period from today
             if (balanceAfterTx.compareTo(BigDecimal.ZERO) == 0 && gracePeriodDays > 0) {
-                suppressInterestUntil = eventDate.plusDays(gracePeriodDays);
+                int due = config.getDueDayOfMonth();
+                LocalDate cycleEnd = eventDate.withDayOfMonth(
+                        Math.min(due, eventDate.lengthOfMonth()));
+                if (!cycleEnd.isAfter(eventDate)) {
+                    cycleEnd = cycleEnd.plusMonths(1);
+                    cycleEnd = cycleEnd.withDayOfMonth(
+                            Math.min(due, cycleEnd.lengthOfMonth()));
+                }
+                suppressInterestUntil = cycleEnd.plusDays(gracePeriodDays);
             }
 
             // Step 2: Compute interest — zero if still within the grace period

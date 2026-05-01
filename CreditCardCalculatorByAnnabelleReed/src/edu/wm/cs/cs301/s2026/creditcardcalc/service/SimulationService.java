@@ -113,7 +113,7 @@ public class SimulationService {
                 paid.add(new StatementCycle(
                         cycle.getCycleStart(), cycle.getCycleEnd(),
                         cycle.getDailyBalances(),
-                        cycle.getStatementBalance(),
+                        cycle.getStatementBalance().add(cyclePayment),
                         cycle.getTotalInterest(),
                         cycle.getMinimumPaymentDue(),
                         cyclePayment));
