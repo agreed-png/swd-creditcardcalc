@@ -69,12 +69,12 @@ class AccountConfigurationTest {
     }
 
     @Test
-    void dueDayOfMonth_defaultsTo20_forOutOfRangeValue() {
-        // Values > 28 are clamped so they are valid in February
+    void dueDayOfMonth_defaultsTo31_forOutOfRangeValue() {
+        // Values outside [1, 31] fall back to the default of 31
         AccountConfiguration config = new AccountConfiguration(
                 new BigDecimal("0.20"), 30, new BigDecimal("0.035"),
-                new BigDecimal("30"), new BigDecimal("5000"), 25, 31);
-        assertEquals(20, config.getDueDayOfMonth());
+                new BigDecimal("30"), new BigDecimal("5000"), 25, 32);
+        assertEquals(31, config.getDueDayOfMonth());
     }
 
     @Test
