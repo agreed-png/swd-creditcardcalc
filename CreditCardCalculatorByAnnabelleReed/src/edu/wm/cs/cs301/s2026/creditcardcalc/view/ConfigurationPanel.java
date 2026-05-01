@@ -100,6 +100,10 @@ public class ConfigurationPanel extends JPanel {
         if (text.isEmpty()) return BigDecimal.ZERO;
         return new BigDecimal(text);
     }
+    
+    public boolean isStartingBalanceSpecified() {
+        return !startingBalanceField.getText().trim().isEmpty();
+    }
 
     public BigDecimal getFixedAmount() {
         String text = fixedAmountField.getText().trim();

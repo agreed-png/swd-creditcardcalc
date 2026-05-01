@@ -277,6 +277,7 @@ public class ApplicationBootstrap {
      * @param panel   the configuration panel
      */
     private static void injectStartingBalance(Account account, ConfigurationPanel panel) {
+        if (!panel.isStartingBalanceSpecified()) return; // blank = defer to CSV
         account.replaceInjectedBalance(
                 panel.getBillingCycleStartDate(),
                 panel.getStartingBalance());
