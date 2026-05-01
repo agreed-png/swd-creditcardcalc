@@ -89,16 +89,7 @@ public abstract class AbstractInterestCalculator {
         Map<LocalDate, List<Transaction>> byDate = indexTransactionsByDate(account);
         AccountConfiguration config = account.getConfiguration();
 
-        // Collect all event dates (transaction dates) within the range,
-        // plus the start and end dates as boundaries
-        TreeSet<LocalDate> eventDates = new TreeSet<>();
-        eventDates.add(startDate);
-        eventDates.add(endDate);
-        for (LocalDate date : byDate.keySet()) {
-            if (!date.isBefore(startDate) && !date.isAfter(endDate)) {
-                eventDates.add(date);
-            }
-        }
+        TreeSet<LocalDate> eventDates = buildEventDates(byDate, startDate, endDate);
 
         List<DailyBalance> results = new ArrayList<>();
         BigDecimal runningBalance = (startingBalance != null)
@@ -190,7 +181,7 @@ public abstract class AbstractInterestCalculator {
         }
 
         return results;
-    }
+    }	
 
     // ─── Template steps (overridable) ─────────────────────────────────────────
 
@@ -257,4 +248,21 @@ public abstract class AbstractInterestCalculator {
         }
         return map;
     }
+    
+    /**
+     * Collects all transaction dates within [startDate, endDate] plus the
+     * start and end boundaries into a sorted set of event dates.
+     */
+    private TreeSet<LocalDate> buildEventDates(Map<LocalDate, List<Transaction>> byDate, LocalDate startDate,
+			LocalDate endDate) {
+        TreeSet<LocalDate> eventDates = new TreeSet<>();
+        eventDates.add(startDate);
+        eventDates.add(endDate);
+        for (LocalDate date : byDate.keySet()) {
+            if (!date.isBefore(startDate) && !date.isAfter(endDate)) {
+                eventDates.add(date);
+            }
+        }
+		return eventDates;
+	}
 }
